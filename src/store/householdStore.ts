@@ -1,0 +1,138 @@
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  doc, getDoc, setDoc, collection, getDocs,
+} from 'firebase/firestore';
+import { db } from '../config/firebase';
+import uuid from 'react-native-uuid';
+
+export interface HouseholdMember {
+  deviceId: string;
+  name: string;
+  joinedAt: string;
+}
+
+interface HouseholdState {
+  householdCode: string | null;
+  deviceId: string;
+  deviceName: string;
+  members: HouseholdMember[];
+
+  setDeviceName: (name: string) => void;
+  setMembers: (members: HouseholdMember[]) => void;
+
+  createHousehold: (
+    initialExpenses: any[],
+    initialBudgets: any[],
+    initialVehicles: any[]
+  ) => Promise<string>;
+
+  joinHousehold: (code: string) => Promise<{
+    success: boolean;
+    error?: string;
+    expenses: any[];
+    budgets: any[];
+    vehicles: any[];
+  }>;
+
+  leaveHousehold: () => void;
+}
+
+function generateCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 6 }, () =>
+    chars[Math.floor(Math.random() * chars.length)]
+  ).join('');
+}
+
+export const useHouseholdStore = create<HouseholdState>()(
+  persist(
+    (set, get) => ({
+      householdCode: null,
+      deviceId: uuid.v4() as string,
+      deviceName: 'Mi movil',
+      members: [],
+
+      setDeviceName: (name) => set({ deviceName: name }),
+      setMembers: (members) => set({ members }),
+
+      createHousehold: async (initialExpenses, initialBudgets, initialVehicles) => {
+        const code = generateCode();
+        const { deviceId, deviceName } = get();
+        const member: HouseholdMember = {
+          deviceId,
+          name: deviceName,
+          joinedAt: new Date().toISOString(),
+        };
+
+        // Subir a Firestore primero, luego activar localmente
+        await setDoc(doc(db, 'households', code), {
+          createdAt: new Date().toISOString(),
+          members: [member],
+        });
+
+        const uploads: Promise<void>[] = [];
+        for (const e of initialExpenses) {
+          uploads.push(setDoc(doc(db, 'households', code, 'expenses', e.id), e));
+        }
+        for (const b of initialBudgets) {
+          uploads.push(setDoc(doc(db, 'households', code, 'budgets', b.id), b));
+        }
+        for (const v of initialVehicles) {
+          uploads.push(setDoc(doc(db, 'households', code, 'vehicles', v.id), v));
+        }
+        await Promise.all(uploads);
+
+        set({ householdCode: code, members: [member] });
+        return code;
+      },
+
+      joinHousehold: async (rawCode) => {
+        const code = rawCode.trim().toUpperCase();
+        const { deviceId, deviceName } = get();
+
+        const householdRef = doc(db, 'households', code);
+        const snap = await getDoc(householdRef);
+
+        if (!snap.exists()) {
+          return { success: false, error: 'Codigo no encontrado', expenses: [], budgets: [], vehicles: [] };
+        }
+
+        const data = snap.data();
+        const member: HouseholdMember = {
+          deviceId,
+          name: deviceName,
+          joinedAt: new Date().toISOString(),
+        };
+        const existingMembers: HouseholdMember[] = (data.members || []).filter(
+          (m: HouseholdMember) => m.deviceId !== deviceId
+        );
+        const members = [...existingMembers, member];
+
+        await setDoc(householdRef, { ...data, members }, { merge: true });
+
+        // Descargar datos existentes del hogar
+        const [expSnap, budSnap, vehSnap] = await Promise.all([
+          getDocs(collection(db, 'households', code, 'expenses')),
+          getDocs(collection(db, 'households', code, 'budgets')),
+          getDocs(collection(db, 'households', code, 'vehicles')),
+        ]);
+
+        set({ householdCode: code, members });
+        return {
+          success: true,
+          expenses: expSnap.docs.map((d) => d.data()),
+          budgets: budSnap.docs.map((d) => d.data()),
+          vehicles: vehSnap.docs.map((d) => d.data()),
+        };
+      },
+
+      leaveHousehold: () => set({ householdCode: null, members: [] }),
+    }),
+    {
+      name: 'household-storage',
+      storage: createJSONStorage(() => AsyncStorage),
+    }
+  )
+);
