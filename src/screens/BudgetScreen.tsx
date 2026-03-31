@@ -174,7 +174,7 @@ export default function BudgetScreen() {
 
       {/* Modal añadir presupuesto */}
       <Modal visible={showAddModal} transparent animationType="slide" presentationStyle="pageSheet">
-        <View style={styles.modalSheet}>
+        <SafeAreaView style={styles.modalSheet} edges={['top']}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => { setShowAddModal(false); setSelectedCategoryId(''); setBudgetAmount(''); setAlertPercent('80'); setErrors({}); }}>
               <Ionicons name="close" size={24} color={COLORS.textSecondary} />
@@ -245,7 +245,7 @@ export default function BudgetScreen() {
               ))}
             </View>
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </Modal>
     </SafeAreaView>
   );
