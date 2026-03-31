@@ -9,7 +9,7 @@ import {
   Modal,
   Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 
@@ -25,6 +25,7 @@ import FloatingAddButton from '../components/FloatingAddButton';
 export default function BudgetScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
+  const insets = useSafeAreaInsets();
 
   const currentMonth = format(new Date(), 'yyyy-MM');
   const { budgets, addBudget, deleteBudget, getBudgetUsage } = useBudgetStore();
@@ -174,7 +175,7 @@ export default function BudgetScreen() {
 
       {/* Modal añadir presupuesto */}
       <Modal visible={showAddModal} transparent animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalSheet} edges={['top']}>
+        <View style={[styles.modalSheet, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => { setShowAddModal(false); setSelectedCategoryId(''); setBudgetAmount(''); setAlertPercent('80'); setErrors({}); }}>
               <Ionicons name="close" size={24} color={COLORS.textSecondary} />
@@ -245,7 +246,7 @@ export default function BudgetScreen() {
               ))}
             </View>
           </ScrollView>
-        </SafeAreaView>
+        </View>
       </Modal>
     </SafeAreaView>
   );
