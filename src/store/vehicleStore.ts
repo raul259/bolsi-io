@@ -7,6 +7,7 @@ import { parseISO } from 'date-fns';
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { useHouseholdStore } from './householdStore';
+import { logger } from '../utils/logger';
 
 function getHouseholdCode(): string | null {
   return useHouseholdStore.getState().householdCode;
@@ -54,7 +55,7 @@ export const useVehicleStore = create<VehicleState>()(
         const code = getHouseholdCode();
         if (code) {
           setDoc(doc(db, 'households', code, 'vehicles', newVehicle.id), newVehicle)
-            .catch((e) => console.warn('[Sync] addVehicle:', e));
+            .catch((e) => logger.warn(`[Sync] addVehicle: ${e?.message ?? e}`, 'vehicleStore'));
         }
       },
 
@@ -67,7 +68,7 @@ export const useVehicleStore = create<VehicleState>()(
           const updated = get().vehicles.find((v) => v.id === id);
           if (updated) {
             setDoc(doc(db, 'households', code, 'vehicles', id), updated)
-              .catch((e) => console.warn('[Sync] updateVehicle:', e));
+              .catch((e) => logger.warn(`[Sync] updateVehicle: ${e?.message ?? e}`, 'vehicleStore'));
           }
         }
       },
@@ -84,7 +85,7 @@ export const useVehicleStore = create<VehicleState>()(
         const code = getHouseholdCode();
         if (code) {
           deleteDoc(doc(db, 'households', code, 'vehicles', id))
-            .catch((e) => console.warn('[Sync] deleteVehicle:', e));
+            .catch((e) => logger.warn(`[Sync] deleteVehicle: ${e?.message ?? e}`, 'vehicleStore'));
         }
       },
 

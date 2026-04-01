@@ -6,6 +6,7 @@ import uuid from 'react-native-uuid';
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { useHouseholdStore } from './householdStore';
+import { logger } from '../utils/logger';
 
 function getHouseholdCode(): string | null {
   return useHouseholdStore.getState().householdCode;
@@ -43,7 +44,7 @@ export const useBudgetStore = create<BudgetState>()(
         const code = getHouseholdCode();
         if (code) {
           setDoc(doc(db, 'households', code, 'budgets', newBudget.id), newBudget)
-            .catch((e) => console.warn('[Sync] addBudget:', e));
+            .catch((e) => logger.warn(`[Sync] addBudget: ${e?.message ?? e}`, 'budgetStore'));
         }
       },
 
@@ -56,7 +57,7 @@ export const useBudgetStore = create<BudgetState>()(
           const updated = get().budgets.find((b) => b.id === id);
           if (updated) {
             setDoc(doc(db, 'households', code, 'budgets', id), updated)
-              .catch((e) => console.warn('[Sync] updateBudget:', e));
+              .catch((e) => logger.warn(`[Sync] updateBudget: ${e?.message ?? e}`, 'budgetStore'));
           }
         }
       },
@@ -66,7 +67,7 @@ export const useBudgetStore = create<BudgetState>()(
         const code = getHouseholdCode();
         if (code) {
           deleteDoc(doc(db, 'households', code, 'budgets', id))
-            .catch((e) => console.warn('[Sync] deleteBudget:', e));
+            .catch((e) => logger.warn(`[Sync] deleteBudget: ${e?.message ?? e}`, 'budgetStore'));
         }
       },
 

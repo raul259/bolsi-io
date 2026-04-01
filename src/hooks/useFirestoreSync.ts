@@ -6,6 +6,7 @@ import { useExpenseStore } from '../store/expenseStore';
 import { useBudgetStore } from '../store/budgetStore';
 import { useVehicleStore } from '../store/vehicleStore';
 import { Expense } from '../types';
+import { logger } from '../utils/logger';
 
 export function useFirestoreSync() {
   const householdCode = useHouseholdStore((s) => s.householdCode);
@@ -26,13 +27,13 @@ export function useFirestoreSync() {
         // Re-upload any local expenses missing from Firestore
         for (const e of localOnly) {
           setDoc(doc(db, 'households', householdCode, 'expenses', e.id), e)
-            .catch((err) => console.warn('[Sync] re-upload expense:', err));
+            .catch((err) => logger.warn(`[Sync] re-upload expense: ${err?.message ?? err}`, 'useFirestoreSync'));
         }
 
         // Merge: Firestore is source of truth, but keep local-only items
         useExpenseStore.setState({ expenses: [...firestoreExpenses, ...localOnly] });
       },
-      (err) => console.warn('[Sync] expenses error:', err)
+      (err) => logger.error('[Sync] expenses error', err, 'useFirestoreSync')
     );
 
     const unsubBudgets = onSnapshot(
@@ -44,12 +45,12 @@ export function useFirestoreSync() {
 
         for (const b of localOnly) {
           setDoc(doc(db, 'households', householdCode, 'budgets', b.id), b)
-            .catch((err) => console.warn('[Sync] re-upload budget:', err));
+            .catch((err) => logger.warn(`[Sync] re-upload budget: ${err?.message ?? err}`, 'useFirestoreSync'));
         }
 
         useBudgetStore.setState({ budgets: [...firestoreBudgets, ...localOnly] });
       },
-      (err) => console.warn('[Sync] budgets error:', err)
+      (err) => logger.error('[Sync] budgets error', err, 'useFirestoreSync')
     );
 
     const unsubVehicles = onSnapshot(
@@ -64,7 +65,7 @@ export function useFirestoreSync() {
             (vehicles.length > 0 ? vehicles[0].id : null),
         });
       },
-      (err) => console.warn('[Sync] vehicles error:', err)
+      (err) => logger.error('[Sync] vehicles error', err, 'useFirestoreSync')
     );
 
     const unsubHousehold = onSnapshot(
@@ -75,7 +76,7 @@ export function useFirestoreSync() {
           useHouseholdStore.getState().setMembers(data.members || []);
         }
       },
-      (err) => console.warn('[Sync] household error:', err)
+      (err) => logger.error('[Sync] household error', err, 'useFirestoreSync')
     );
 
     return () => {

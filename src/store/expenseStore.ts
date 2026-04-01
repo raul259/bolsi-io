@@ -8,6 +8,7 @@ import { getCategoryById } from '../constants/categories';
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { useHouseholdStore } from './householdStore';
+import { logger } from '../utils/logger';
 
 function getHouseholdCode(): string | null {
   return useHouseholdStore.getState().householdCode;
@@ -46,7 +47,7 @@ export const useExpenseStore = create<ExpenseState>()(
         const code = getHouseholdCode();
         if (code) {
           setDoc(doc(db, 'households', code, 'expenses', newExpense.id), newExpense)
-            .catch((e) => console.warn('[Sync] addExpense:', e));
+            .catch((e) => logger.warn(`[Sync] addExpense: ${e?.message ?? e}`, 'expenseStore'));
         }
       },
 
@@ -58,7 +59,7 @@ export const useExpenseStore = create<ExpenseState>()(
           Promise.all(
             newExpenses.map((e) =>
               setDoc(doc(db, 'households', code, 'expenses', e.id), e)
-                .catch((err) => console.warn('[Sync] batchAddExpenses:', err))
+                .catch((err) => logger.warn(`[Sync] batchAddExpenses: ${err?.message ?? err}`, 'expenseStore'))
             )
           );
         }
@@ -73,7 +74,7 @@ export const useExpenseStore = create<ExpenseState>()(
           const updated = get().expenses.find((e) => e.id === id);
           if (updated) {
             setDoc(doc(db, 'households', code, 'expenses', id), updated)
-              .catch((e) => console.warn('[Sync] updateExpense:', e));
+              .catch((e) => logger.warn(`[Sync] updateExpense: ${e?.message ?? e}`, 'expenseStore'));
           }
         }
       },
@@ -83,7 +84,7 @@ export const useExpenseStore = create<ExpenseState>()(
         const code = getHouseholdCode();
         if (code) {
           deleteDoc(doc(db, 'households', code, 'expenses', id))
-            .catch((e) => console.warn('[Sync] deleteExpense:', e));
+            .catch((e) => logger.warn(`[Sync] deleteExpense: ${e?.message ?? e}`, 'expenseStore'));
         }
       },
 
