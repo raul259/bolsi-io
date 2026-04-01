@@ -78,15 +78,24 @@ export default function App() {
   async function checkIfUpdated() {
     if (Platform.OS === 'web') return;
     try {
-      const { default: Updates } = await import('expo-updates');
+      const Updates = await import('expo-updates');
       const currentId = (Updates as any).updateId ?? 'embedded';
+
+      // Mostrar toast si el update ya fue aplicado en el arranque anterior
       const storedId = await AsyncStorage.getItem('last-update-id');
       if (storedId !== null && storedId !== currentId) {
         setShowUpdateToast(true);
       }
       await AsyncStorage.setItem('last-update-id', currentId);
+
+      // Buscar y descargar updates disponibles
+      const check = await (Updates as any).checkForUpdateAsync();
+      if (check.isAvailable) {
+        await (Updates as any).fetchUpdateAsync();
+        await (Updates as any).reloadAsync();
+      }
     } catch {
-      // silently ignore
+      // silently ignore — no interrumpir la app si falla el check
     }
   }
 
