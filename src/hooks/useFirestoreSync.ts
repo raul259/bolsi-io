@@ -8,6 +8,10 @@ import { useVehicleStore } from '../store/vehicleStore';
 import { Expense } from '../types';
 import { logger } from '../utils/logger';
 
+function sanitize<T extends object>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj));
+}
+
 export function useFirestoreSync() {
   const householdCode = useHouseholdStore((s) => s.householdCode);
 
@@ -26,7 +30,7 @@ export function useFirestoreSync() {
 
         // Re-upload any local expenses missing from Firestore
         for (const e of localOnly) {
-          setDoc(doc(db, 'households', householdCode, 'expenses', e.id), e)
+          setDoc(doc(db, 'households', householdCode, 'expenses', e.id), sanitize(e))
             .catch((err) => logger.warn(`[Sync] re-upload expense: ${err?.message ?? err}`, 'useFirestoreSync'));
         }
 
@@ -44,7 +48,7 @@ export function useFirestoreSync() {
         const localOnly = useBudgetStore.getState().budgets.filter((b: any) => !firestoreIds.has(b.id));
 
         for (const b of localOnly) {
-          setDoc(doc(db, 'households', householdCode, 'budgets', b.id), b)
+          setDoc(doc(db, 'households', householdCode, 'budgets', b.id), sanitize(b))
             .catch((err) => logger.warn(`[Sync] re-upload budget: ${err?.message ?? err}`, 'useFirestoreSync'));
         }
 

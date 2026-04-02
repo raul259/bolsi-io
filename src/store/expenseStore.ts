@@ -14,6 +14,11 @@ function getHouseholdCode(): string | null {
   return useHouseholdStore.getState().householdCode;
 }
 
+/** Elimina campos undefined para que Firestore no los rechace */
+function sanitize<T extends object>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj));
+}
+
 interface ExpenseState {
   expenses: Expense[];
 
@@ -46,7 +51,7 @@ export const useExpenseStore = create<ExpenseState>()(
         set((state) => ({ expenses: [...state.expenses, newExpense] }));
         const code = getHouseholdCode();
         if (code) {
-          setDoc(doc(db, 'households', code, 'expenses', newExpense.id), newExpense)
+          setDoc(doc(db, 'households', code, 'expenses', newExpense.id), sanitize(newExpense))
             .catch((e) => logger.warn(`[Sync] addExpense: ${e?.message ?? e}`, 'expenseStore'));
         }
       },
@@ -58,7 +63,7 @@ export const useExpenseStore = create<ExpenseState>()(
         if (code) {
           Promise.all(
             newExpenses.map((e) =>
-              setDoc(doc(db, 'households', code, 'expenses', e.id), e)
+              setDoc(doc(db, 'households', code, 'expenses', e.id), sanitize(e))
                 .catch((err) => logger.warn(`[Sync] batchAddExpenses: ${err?.message ?? err}`, 'expenseStore'))
             )
           );
@@ -73,7 +78,7 @@ export const useExpenseStore = create<ExpenseState>()(
         if (code) {
           const updated = get().expenses.find((e) => e.id === id);
           if (updated) {
-            setDoc(doc(db, 'households', code, 'expenses', id), updated)
+            setDoc(doc(db, 'households', code, 'expenses', id), sanitize(updated))
               .catch((e) => logger.warn(`[Sync] updateExpense: ${e?.message ?? e}`, 'expenseStore'));
           }
         }

@@ -13,6 +13,11 @@ function getHouseholdCode(): string | null {
   return useHouseholdStore.getState().householdCode;
 }
 
+/** Elimina campos undefined para que Firestore no los rechace */
+function sanitize<T extends object>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj));
+}
+
 interface VehicleState {
   vehicles: Vehicle[];
   activeVehicleId: string | null;
@@ -54,7 +59,7 @@ export const useVehicleStore = create<VehicleState>()(
         }));
         const code = getHouseholdCode();
         if (code) {
-          setDoc(doc(db, 'households', code, 'vehicles', newVehicle.id), newVehicle)
+          setDoc(doc(db, 'households', code, 'vehicles', newVehicle.id), sanitize(newVehicle))
             .catch((e) => logger.warn(`[Sync] addVehicle: ${e?.message ?? e}`, 'vehicleStore'));
         }
       },
@@ -67,7 +72,7 @@ export const useVehicleStore = create<VehicleState>()(
         if (code) {
           const updated = get().vehicles.find((v) => v.id === id);
           if (updated) {
-            setDoc(doc(db, 'households', code, 'vehicles', id), updated)
+            setDoc(doc(db, 'households', code, 'vehicles', id), sanitize(updated))
               .catch((e) => logger.warn(`[Sync] updateVehicle: ${e?.message ?? e}`, 'vehicleStore'));
           }
         }
