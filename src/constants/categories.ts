@@ -262,4 +262,96 @@ export const CATEGORY_GROUPS: Record<string, { name: string; icon: string; color
 };
 
 export const getCategoryById = (id: string): Category | undefined =>
-  CATEGORIES.find((c) => c.id === id);
+  CATEGORIES.find((c) => c.id === id) ?? INCOME_CATEGORIES.find((c) => c.id === id);
+
+// ============================================================
+// CATEGORIAS DE INGRESO (para el Libro de Cuentas)
+// ============================================================
+
+export const INCOME_CATEGORIES: Category[] = [
+  {
+    id: 'salario',
+    name: 'Salario / Nomina',
+    group: 'otros',
+    icon: 'briefcase',
+    color: '#22C55E',
+    subcategories: [
+      { id: 'salario_mensual', name: 'Nomina mensual', icon: 'briefcase-outline' },
+      { id: 'extra', name: 'Paga extra', icon: 'gift-outline' },
+      { id: 'bonus', name: 'Bonus / Prima', icon: 'star-outline' },
+    ],
+  },
+  {
+    id: 'freelance',
+    name: 'Freelance / Autonomo',
+    group: 'otros',
+    icon: 'laptop',
+    color: '#3B82F6',
+    subcategories: [
+      { id: 'proyecto', name: 'Proyecto', icon: 'code-slash-outline' },
+      { id: 'consultoria', name: 'Consultoria', icon: 'people-outline' },
+      { id: 'factura', name: 'Factura cliente', icon: 'document-text-outline' },
+    ],
+  },
+  {
+    id: 'alquiler_ingreso',
+    name: 'Alquiler recibido',
+    group: 'otros',
+    icon: 'home',
+    color: '#F59E0B',
+    subcategories: [
+      { id: 'alquiler_larga', name: 'Larga estancia', icon: 'home-outline' },
+      { id: 'alquiler_vacacional', name: 'Vacacional (Airbnb)', icon: 'bed-outline' },
+    ],
+  },
+  {
+    id: 'inversiones',
+    name: 'Inversiones',
+    group: 'otros',
+    icon: 'trending-up',
+    color: '#8B5CF6',
+    subcategories: [
+      { id: 'dividendos', name: 'Dividendos', icon: 'pie-chart-outline' },
+      { id: 'venta_acciones', name: 'Venta de acciones', icon: 'trending-up-outline' },
+      { id: 'cripto', name: 'Criptomonedas', icon: 'logo-bitcoin' },
+      { id: 'intereses', name: 'Intereses / Deposito', icon: 'cash-outline' },
+    ],
+  },
+  {
+    id: 'venta',
+    name: 'Venta',
+    group: 'otros',
+    icon: 'pricetag',
+    color: '#EF4444',
+    subcategories: [
+      { id: 'venta_objeto', name: 'Objeto / Segunda mano', icon: 'cube-outline' },
+      { id: 'venta_coche', name: 'Vehiculo', icon: 'car-outline' },
+    ],
+  },
+  {
+    id: 'transferencia_in',
+    name: 'Transferencia recibida',
+    group: 'otros',
+    icon: 'swap-horizontal',
+    color: '#06B6D4',
+  },
+  {
+    id: 'subsidio',
+    name: 'Subsidio / Ayuda',
+    group: 'otros',
+    icon: 'shield-checkmark',
+    color: '#10B981',
+    subcategories: [
+      { id: 'paro', name: 'Prestacion desempleo', icon: 'person-outline' },
+      { id: 'beca', name: 'Beca', icon: 'school-outline' },
+      { id: 'pension', name: 'Pension', icon: 'people-outline' },
+    ],
+  },
+  {
+    id: 'otro_ingreso',
+    name: 'Otro ingreso',
+    group: 'otros',
+    icon: 'add-circle',
+    color: '#94A3B8',
+  },
+];

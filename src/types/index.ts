@@ -98,3 +98,33 @@ export interface ExpenseFilters {
 // Tipo de grafica
 export type ChartType = 'pie' | 'bar' | 'line';
 export type ChartPeriod = 'semana' | 'mes' | 'trimestre' | 'año';
+
+// ============================================================
+// LIBRO DE CUENTAS
+// ============================================================
+
+export type AccountEntryType = 'ingreso' | 'gasto';
+
+export type PaymentMethod = 'efectivo' | 'tarjeta' | 'transferencia' | 'bizum' | 'otro';
+
+export interface AccountEntry {
+  id: string;
+  type: AccountEntryType;
+  amount: number;
+  categoryId: string;
+  subcategoryId?: string;
+  description: string;
+  date: string;               // ISO 8601: "2024-03-15"
+  recurrence: RecurrenceType;
+  isRecurring: boolean;
+  paymentMethod?: PaymentMethod;
+  notes?: string;
+}
+
+export interface AccountMonthSummary {
+  month: string;
+  totalIngresos: number;
+  totalGastos: number;
+  balance: number;
+  byCategory: Record<string, number>;
+}

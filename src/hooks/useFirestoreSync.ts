@@ -5,7 +5,8 @@ import { useHouseholdStore } from '../store/householdStore';
 import { useExpenseStore } from '../store/expenseStore';
 import { useBudgetStore } from '../store/budgetStore';
 import { useVehicleStore } from '../store/vehicleStore';
-import { Expense } from '../types';
+import { useAccountStore } from '../store/accountStore';
+import { AccountEntry, Expense } from '../types';
 import { logger } from '../utils/logger';
 
 function sanitize<T extends object>(obj: T): T {
@@ -83,11 +84,29 @@ export function useFirestoreSync() {
       (err) => logger.error('[Sync] household error', err, 'useFirestoreSync')
     );
 
+    const unsubAccountEntries = onSnapshot(
+      collection(db, 'households', householdCode, 'accountEntries'),
+      (snap) => {
+        const firestoreEntries = snap.docs.map((d) => d.data()) as AccountEntry[];
+        const firestoreIds = new Set(firestoreEntries.map((e) => e.id));
+        const localOnly = useAccountStore.getState().entries.filter((e) => !firestoreIds.has(e.id));
+
+        for (const e of localOnly) {
+          setDoc(doc(db, 'households', householdCode, 'accountEntries', e.id), e)
+            .catch((err) => logger.warn(`[Sync] re-upload accountEntry: ${err?.message ?? err}`, 'useFirestoreSync'));
+        }
+
+        useAccountStore.setState({ entries: [...firestoreEntries, ...localOnly] });
+      },
+      (err) => logger.error('[Sync] accountEntries error', err, 'useFirestoreSync')
+    );
+
     return () => {
       unsubExpenses();
       unsubBudgets();
       unsubVehicles();
       unsubHousehold();
+      unsubAccountEntries();
     };
   }, [householdCode]);
 }

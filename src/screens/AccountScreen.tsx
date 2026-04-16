@@ -1,0 +1,418 @@
+import React, { useMemo, useState, useRef, useCallback } from 'react';
+import {
+  View, Text, ScrollView, TouchableOpacity, StyleSheet,
+  Alert, Dimensions, Share,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { BarChart } from 'react-native-gifted-charts';
+import { format, subMonths } from 'date-fns';
+import { es } from 'date-fns/locale';
+
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { useColors } from '../hooks/useColors';
+import { useAccountStore } from '../store/accountStore';
+import { getCategoryById } from '../constants/categories';
+import { formatCurrency, formatCompact } from '../utils/formatters';
+import { AccountEntry } from '../types';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+type Period = 'mes' | 'trimestre' | 'año';
+
+const PERIOD_OPTIONS: { value: Period; label: string }[] = [
+  { value: 'mes', label: 'Este mes' },
+  { value: 'trimestre', label: '3 meses' },
+  { value: 'año', label: '12 meses' },
+];
+
+function groupEntriesByDate(entries: AccountEntry[]): Array<{ label: string; entries: AccountEntry[] }> {
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const yesterday = format(subMonths(new Date(), 0), 'yyyy-MM-dd');
+  const yesterdayStr = format(new Date(Date.now() - 86400000), 'yyyy-MM-dd');
+
+  const map: Record<string, AccountEntry[]> = {};
+  for (const e of [...entries].sort((a, b) => b.date.localeCompare(a.date))) {
+    const key = e.date.slice(0, 10);
+    if (!map[key]) map[key] = [];
+    map[key].push(e);
+  }
+
+  return Object.entries(map).map(([date, items]) => {
+    let label = date;
+    if (date === today) label = 'Hoy';
+    else if (date === yesterdayStr) label = 'Ayer';
+    else {
+      try {
+        label = format(new Date(date + 'T00:00:00'), "d 'de' MMMM", { locale: es });
+      } catch { }
+    }
+    return { label, entries: items };
+  });
+}
+
+export default function AccountScreen() {
+  const COLORS = useColors();
+  const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
+  const navigation = useNavigation<any>();
+
+  const [period, setPeriod] = useState<Period>('mes');
+  const { entries, deleteEntry, getMonthSummary, getBalanceEvolution, getEntriesByMonth } = useAccountStore();
+
+  const currentMonth = format(new Date(), 'yyyy-MM');
+  const summary = useMemo(() => getMonthSummary(currentMonth), [currentMonth, entries]);
+
+  const evolution = useMemo(() => {
+    const n = period === 'mes' ? 6 : period === 'trimestre' ? 3 : 12;
+    return getBalanceEvolution(n);
+  }, [period, entries]);
+
+  const listEntries = useMemo(() => {
+    if (period === 'mes') return getEntriesByMonth(currentMonth);
+    const n = period === 'trimestre' ? 3 : 12;
+    const cutoff = format(subMonths(new Date(), n - 1), 'yyyy-MM');
+    return entries.filter((e) => e.date.slice(0, 7) >= cutoff);
+  }, [period, entries, currentMonth]);
+
+  const grouped = useMemo(() => groupEntriesByDate(listEntries), [listEntries]);
+
+  const barData = useMemo(() => {
+    const ingressData = evolution.map((m) => ({
+      value: m.ingresos,
+      label: m.label.slice(0, 3),
+      frontColor: COLORS.success,
+      spacing: 2,
+      barWidth: period === 'año' ? 10 : 16,
+    }));
+    const gastosData = evolution.map((m) => ({
+      value: m.gastos,
+      frontColor: COLORS.danger,
+      barWidth: period === 'año' ? 10 : 16,
+      spacing: period === 'año' ? 6 : 12,
+    }));
+    // interleave: ingreso, gasto, ingreso, gasto...
+    const result: any[] = [];
+    for (let i = 0; i < ingressData.length; i++) {
+      result.push(ingressData[i]);
+      result.push(gastosData[i]);
+    }
+    return result;
+  }, [evolution, COLORS, period]);
+
+  const maxBar = Math.max(...evolution.flatMap((m) => [m.ingresos, m.gastos]), 1);
+
+  const handleDelete = useCallback((entry: AccountEntry) => {
+    Alert.alert(
+      'Eliminar movimiento',
+      `¿Eliminar "${entry.description}"?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Eliminar', style: 'destructive', onPress: () => deleteEntry(entry.id) },
+      ]
+    );
+  }, [deleteEntry]);
+
+  const handleExportCSV = useCallback(() => {
+    const header = 'Fecha,Tipo,Descripcion,Categoria,Importe,Metodo,Recurrente';
+    const rows = [...entries]
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((e) => {
+        const cat = getCategoryById(e.categoryId);
+        return [
+          e.date,
+          e.type === 'ingreso' ? 'Ingreso' : 'Gasto',
+          `"${e.description.replace(/"/g, '""')}"`,
+          cat?.name ?? e.categoryId,
+          e.amount.toFixed(2),
+          e.paymentMethod ?? '',
+          e.isRecurring ? 'Si' : 'No',
+        ].join(',');
+      });
+    const csv = [header, ...rows].join('\n');
+    Share.share({ message: csv, title: 'Libro de cuentas Bolsi.io' });
+  }, [entries]);
+
+  const balanceColor = summary.balance >= 0 ? COLORS.success : COLORS.danger;
+  const balanceSign = summary.balance >= 0 ? '+' : '';
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.title}>Libro de cuentas</Text>
+        <TouchableOpacity onPress={handleExportCSV} style={styles.exportBtn}>
+          <Ionicons name="download-outline" size={20} color={COLORS.primary} />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Tarjeta resumen del mes */}
+        <View style={styles.balanceCard}>
+          <Text style={styles.balanceLabel}>{format(new Date(), "MMMM yyyy", { locale: es }).toUpperCase()}</Text>
+          <Text style={[styles.balanceAmount, { color: balanceColor }]}>
+            {balanceSign}{formatCurrency(summary.balance)}
+          </Text>
+          <View style={styles.balanceRow}>
+            <View style={styles.balanceItem}>
+              <View style={[styles.balanceDot, { backgroundColor: COLORS.success }]} />
+              <Text style={styles.balanceItemLabel}>Ingresos</Text>
+              <Text style={[styles.balanceItemAmount, { color: COLORS.success }]}>
+                +{formatCurrency(summary.totalIngresos)}
+              </Text>
+            </View>
+            <View style={styles.balanceSep} />
+            <View style={styles.balanceItem}>
+              <View style={[styles.balanceDot, { backgroundColor: COLORS.danger }]} />
+              <Text style={styles.balanceItemLabel}>Gastos</Text>
+              <Text style={[styles.balanceItemAmount, { color: COLORS.danger }]}>
+                -{formatCurrency(summary.totalGastos)}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Selector de periodo */}
+        <View style={styles.periodRow}>
+          {PERIOD_OPTIONS.map((opt) => (
+            <TouchableOpacity
+              key={opt.value}
+              style={[styles.periodChip, period === opt.value && styles.periodChipActive]}
+              onPress={() => setPeriod(opt.value)}
+            >
+              <Text style={[styles.periodText, period === opt.value && styles.periodTextActive]}>
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Grafica de barras agrupadas (ingresos vs gastos) */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Ingresos vs Gastos</Text>
+          <View style={styles.chartLegend}>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, { backgroundColor: COLORS.success }]} />
+              <Text style={styles.legendText}>Ingresos</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, { backgroundColor: COLORS.danger }]} />
+              <Text style={styles.legendText}>Gastos</Text>
+            </View>
+          </View>
+          {barData.length === 0 || evolution.every((m) => m.ingresos === 0 && m.gastos === 0) ? (
+            <Text style={styles.noData}>Sin movimientos en este periodo</Text>
+          ) : (
+            <BarChart
+              data={barData}
+              width={SCREEN_WIDTH - SPACING.md * 4}
+              height={160}
+              noOfSections={4}
+              yAxisColor="transparent"
+              xAxisColor={COLORS.border}
+              xAxisLabelTextStyle={styles.axisLabel}
+              yAxisTextStyle={styles.axisLabel}
+              formatYLabel={(v) => {
+                const n = parseFloat(v);
+                if (n >= 1000) return `${Math.round(n / 1000)}K`;
+                return `${Math.round(n)}`;
+              }}
+              hideRules
+              barBorderRadius={4}
+              maxValue={maxBar * 1.2}
+              labelWidth={period === 'año' ? 24 : 36}
+            />
+          )}
+        </View>
+
+        {/* Evolucion del balance acumulado */}
+        {evolution.some((m) => m.balance !== 0) && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Evolucion del balance</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.evolutionRow}>
+                {evolution.map((m, i) => {
+                  const isPos = m.balance >= 0;
+                  return (
+                    <View key={m.month} style={styles.evolutionItem}>
+                      <Text style={[styles.evolutionBalance, { color: isPos ? COLORS.success : COLORS.danger }]}>
+                        {isPos ? '+' : ''}{formatCompact(m.balance)}
+                      </Text>
+                      <Text style={styles.evolutionLabel}>{m.label}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Lista de movimientos */}
+        <View style={styles.listHeader}>
+          <Text style={styles.listTitle}>Movimientos</Text>
+          <Text style={styles.listCount}>{listEntries.length} entradas</Text>
+        </View>
+
+        {grouped.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Ionicons name="wallet-outline" size={48} color={COLORS.textMuted} />
+            <Text style={styles.emptyTitle}>Sin movimientos</Text>
+            <Text style={styles.emptyText}>
+              Pulsa el botón + para registrar tu primer ingreso o gasto.
+            </Text>
+          </View>
+        ) : (
+          grouped.map(({ label, entries: dayEntries }) => (
+            <View key={label}>
+              <Text style={styles.dateSectionLabel}>{label}</Text>
+              {dayEntries.map((entry) => {
+                const cat = getCategoryById(entry.categoryId);
+                const isIngreso = entry.type === 'ingreso';
+                return (
+                  <TouchableOpacity
+                    key={entry.id}
+                    style={styles.entryRow}
+                    onPress={() => navigation.navigate('AddEntry', { entryId: entry.id })}
+                    onLongPress={() => handleDelete(entry)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={[styles.entryIcon, { backgroundColor: (cat?.color ?? COLORS.primary) + '22' }]}>
+                      <Ionicons
+                        name={(cat?.icon ?? 'ellipsis-horizontal-circle') as any}
+                        size={20}
+                        color={cat?.color ?? COLORS.primary}
+                      />
+                    </View>
+                    <View style={styles.entryInfo}>
+                      <Text style={styles.entryDesc} numberOfLines={1}>{entry.description}</Text>
+                      <Text style={styles.entryCat} numberOfLines={1}>
+                        {cat?.name ?? entry.categoryId}
+                        {entry.paymentMethod ? ` · ${entry.paymentMethod}` : ''}
+                        {entry.isRecurring ? ' · Fijo' : ''}
+                      </Text>
+                    </View>
+                    <Text style={[styles.entryAmount, { color: isIngreso ? COLORS.success : COLORS.danger }]}>
+                      {isIngreso ? '+' : '-'}{formatCurrency(entry.amount)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ))
+        )}
+
+        <View style={{ height: 100 }} />
+      </ScrollView>
+
+      {/* FAB split: ingreso y gasto */}
+      <View style={styles.fabContainer}>
+        <TouchableOpacity
+          style={[styles.fabSide, { backgroundColor: COLORS.danger }]}
+          onPress={() => navigation.navigate('AddEntry', { type: 'gasto' })}
+        >
+          <Ionicons name="arrow-down" size={20} color="#fff" />
+          <Text style={styles.fabLabel}>Gasto</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.fabSide, { backgroundColor: COLORS.success }]}
+          onPress={() => navigation.navigate('AddEntry', { type: 'ingreso' })}
+        >
+          <Ionicons name="arrow-up" size={20} color="#fff" />
+          <Text style={styles.fabLabel}>Ingreso</Text>
+        </TouchableOpacity>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function makeStyles(C: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: C.bg },
+    header: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
+    },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: '800' },
+    exportBtn: {
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.full,
+      padding: SPACING.xs + 2, borderWidth: 1, borderColor: C.border,
+    },
+    balanceCard: {
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl,
+      marginHorizontal: SPACING.md, marginBottom: SPACING.md,
+      padding: SPACING.md, alignItems: 'center',
+    },
+    balanceLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, fontWeight: '700', letterSpacing: 1.5, marginBottom: 4 },
+    balanceAmount: { fontSize: FONTS.sizes.xxxl, fontWeight: '800', marginBottom: SPACING.md },
+    balanceRow: { flexDirection: 'row', alignItems: 'center', width: '100%' },
+    balanceItem: { flex: 1, alignItems: 'center', gap: 2 },
+    balanceSep: { width: 1, height: 36, backgroundColor: C.border },
+    balanceDot: { width: 8, height: 8, borderRadius: 4 },
+    balanceItemLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    balanceItemAmount: { fontSize: FONTS.sizes.md, fontWeight: '700' },
+    periodRow: {
+      flexDirection: 'row', paddingHorizontal: SPACING.md, gap: SPACING.xs, marginBottom: SPACING.md,
+    },
+    periodChip: {
+      flex: 1, alignItems: 'center', backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
+      paddingVertical: SPACING.xs + 2, borderWidth: 1, borderColor: C.border,
+    },
+    periodChipActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
+    periodText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
+    periodTextActive: { color: C.primary, fontWeight: '700' },
+    card: {
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.lg,
+      padding: SPACING.md, marginHorizontal: SPACING.md, marginBottom: SPACING.md,
+    },
+    cardTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '700', marginBottom: SPACING.sm },
+    chartLegend: { flexDirection: 'row', gap: SPACING.md, marginBottom: SPACING.sm },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    legendDot: { width: 8, height: 8, borderRadius: 4 },
+    legendText: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    noData: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg },
+    axisLabel: { color: C.textMuted, fontSize: 10 },
+    evolutionRow: { flexDirection: 'row', gap: SPACING.md, paddingBottom: SPACING.xs },
+    evolutionItem: { alignItems: 'center', minWidth: 64 },
+    evolutionBalance: { fontSize: FONTS.sizes.sm, fontWeight: '700' },
+    evolutionLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 2 },
+    listHeader: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      paddingHorizontal: SPACING.md, marginBottom: SPACING.xs,
+    },
+    listTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '700' },
+    listCount: { color: C.textMuted, fontSize: FONTS.sizes.sm },
+    dateSectionLabel: {
+      color: C.textMuted, fontSize: FONTS.sizes.xs, fontWeight: '700',
+      textTransform: 'uppercase', letterSpacing: 1,
+      paddingHorizontal: SPACING.md, marginTop: SPACING.sm, marginBottom: SPACING.xs,
+    },
+    entryRow: {
+      flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
+      backgroundColor: C.bgCard, marginHorizontal: SPACING.md,
+      marginBottom: 2, borderRadius: BORDER_RADIUS.md, padding: SPACING.sm + 2,
+    },
+    entryIcon: {
+      width: 40, height: 40, borderRadius: BORDER_RADIUS.md,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    entryInfo: { flex: 1 },
+    entryDesc: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '600' },
+    entryCat: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 1 },
+    entryAmount: { fontSize: FONTS.sizes.md, fontWeight: '800' },
+    emptyState: { alignItems: 'center', paddingVertical: SPACING.xxl, gap: SPACING.sm },
+    emptyTitle: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: '700' },
+    emptyText: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingHorizontal: SPACING.xl },
+    fabContainer: {
+      position: 'absolute', bottom: SPACING.lg, right: SPACING.md,
+      flexDirection: 'row', gap: SPACING.sm,
+    },
+    fabSide: {
+      flexDirection: 'row', alignItems: 'center', gap: SPACING.xs,
+      paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm + 2,
+      borderRadius: BORDER_RADIUS.full,
+      shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3, shadowRadius: 6, elevation: 8,
+    },
+    fabLabel: { color: '#fff', fontWeight: '700', fontSize: FONTS.sizes.sm },
+  });
+}

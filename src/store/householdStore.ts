@@ -25,7 +25,8 @@ interface HouseholdState {
   createHousehold: (
     initialExpenses: any[],
     initialBudgets: any[],
-    initialVehicles: any[]
+    initialVehicles: any[],
+    initialAccountEntries?: any[]
   ) => Promise<string>;
 
   joinHousehold: (code: string) => Promise<{
@@ -66,7 +67,7 @@ export const useHouseholdStore = create<HouseholdState>()(
       setDeviceName: (name) => set({ deviceName: name }),
       setMembers: (members) => set({ members }),
 
-      createHousehold: async (initialExpenses, initialBudgets, initialVehicles) => {
+      createHousehold: async (initialExpenses, initialBudgets, initialVehicles, initialAccountEntries: any[] = []) => {
         const code = generateCode();
         const { deviceId, deviceName } = get();
         const member: HouseholdMember = {
@@ -90,6 +91,9 @@ export const useHouseholdStore = create<HouseholdState>()(
         }
         for (const v of initialVehicles) {
           uploads.push(setDoc(doc(db, 'households', code, 'vehicles', v.id), v));
+        }
+        for (const a of initialAccountEntries) {
+          uploads.push(setDoc(doc(db, 'households', code, 'accountEntries', a.id), a));
         }
         await withTimeout(Promise.all(uploads));
 
@@ -122,10 +126,11 @@ export const useHouseholdStore = create<HouseholdState>()(
         await withTimeout(setDoc(householdRef, { ...data, members }, { merge: true }));
 
         // Descargar datos existentes del hogar
-        const [expSnap, budSnap, vehSnap] = await withTimeout(Promise.all([
+        const [expSnap, budSnap, vehSnap, accSnap] = await withTimeout(Promise.all([
           getDocs(collection(db, 'households', code, 'expenses')),
           getDocs(collection(db, 'households', code, 'budgets')),
           getDocs(collection(db, 'households', code, 'vehicles')),
+          getDocs(collection(db, 'households', code, 'accountEntries')),
         ]));
 
         set({ householdCode: code, members });
@@ -134,6 +139,7 @@ export const useHouseholdStore = create<HouseholdState>()(
           expenses: expSnap.docs.map((d) => d.data()),
           budgets: budSnap.docs.map((d) => d.data()),
           vehicles: vehSnap.docs.map((d) => d.data()),
+          accountEntries: accSnap.docs.map((d) => d.data()),
         };
       },
 

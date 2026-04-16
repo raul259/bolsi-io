@@ -12,6 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ColorScheme } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 import { useExpenseStore } from '../store/expenseStore';
+import { useAccountStore } from '../store/accountStore';
 import { useFirestoreSync } from '../hooks/useFirestoreSync';
 import UpdateToast from '../components/UpdateToast';
 
@@ -23,6 +24,8 @@ import VehicleScreen from '../screens/VehicleScreen';
 import HistoryScreen from '../screens/HistoryScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import HouseholdScreen from '../screens/HouseholdScreen';
+import AccountScreen from '../screens/AccountScreen';
+import AddEntryScreen from '../screens/AddEntryScreen';
 
 export type RootTabParamList = {
   Inicio: undefined;
@@ -30,11 +33,13 @@ export type RootTabParamList = {
   Graficas: undefined;
   Presupuesto: undefined;
   Vehiculo: undefined;
+  Cuentas: undefined;
 };
 
 export type RootStackParamList = {
   Main: undefined;
   AddExpense: { expenseId?: string };
+  AddEntry: { entryId?: string; type?: 'ingreso' | 'gasto' };
   Settings: undefined;
   Household: undefined;
 };
@@ -62,6 +67,7 @@ function TabNavigator() {
             Graficas: ['pie-chart', 'pie-chart-outline'],
             Presupuesto: ['wallet', 'wallet-outline'],
             Vehiculo: ['car', 'car-outline'],
+            Cuentas: ['book', 'book-outline'],
           };
           const [active, inactive] = icons[route.name] ?? ['help', 'help-outline'];
           return (
@@ -79,18 +85,21 @@ function TabNavigator() {
       <Tab.Screen name="Graficas" component={ChartsScreen} options={{ tabBarLabel: 'Graficas' }} />
       <Tab.Screen name="Presupuesto" component={BudgetScreen} />
       <Tab.Screen name="Vehiculo" component={VehicleScreen} />
+      <Tab.Screen name="Cuentas" component={AccountScreen} />
     </Tab.Navigator>
   );
 }
 
 export default function AppNavigator() {
   const { seedRecurringForMonth } = useExpenseStore();
+  const { seedRecurringForMonth: seedAccountRecurring } = useAccountStore();
   const [showUpdateToast, setShowUpdateToast] = useState(false);
   useFirestoreSync();
 
   useEffect(() => {
     const currentMonth = format(new Date(), 'yyyy-MM');
     seedRecurringForMonth(currentMonth);
+    seedAccountRecurring(currentMonth);
   }, []);
 
   // Detectar si esta sesión cargó un update OTA nuevo
@@ -128,6 +137,11 @@ export default function AppNavigator() {
         />
         <Stack.Screen name="Settings" component={SettingsScreen} />
         <Stack.Screen name="Household" component={HouseholdScreen} />
+        <Stack.Screen
+          name="AddEntry"
+          component={AddEntryScreen}
+          options={{ presentation: 'modal' }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
     <UpdateToast visible={showUpdateToast} />
