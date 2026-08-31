@@ -1,11 +1,37 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import {
   doc, getDoc, setDoc, collection, getDocs,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import uuid from 'react-native-uuid';
+
+const HOUSEHOLD_CODE_KEY = 'household-code-secure';
+
+async function persistHouseholdCode(code: string | null): Promise<void> {
+  try {
+    if (code) {
+      await SecureStore.setItemAsync(HOUSEHOLD_CODE_KEY, code);
+    } else {
+      await SecureStore.deleteItemAsync(HOUSEHOLD_CODE_KEY);
+    }
+  } catch {
+    // SecureStore no disponible (p.ej. web) — el codigo seguira funcionando
+    // en memoria durante la sesion, solo no persistira entre arranques.
+  }
+}
+
+/** Debe llamarse una vez al arrancar la app para recuperar el codigo del hogar. */
+export async function loadHouseholdCode(): Promise<void> {
+  try {
+    const code = await SecureStore.getItemAsync(HOUSEHOLD_CODE_KEY);
+    if (code) useHouseholdStore.setState({ householdCode: code });
+  } catch {
+    // ignorar — sin codigo persistido no hay hogar activo al arrancar
+  }
+}
 
 export interface HouseholdMember {
   deviceId: string;
@@ -111,6 +137,7 @@ export const useHouseholdStore = create<HouseholdState>()(
         await withRetry(() => Promise.all(uploads));
 
         set({ householdCode: code, members: [member] });
+        await persistHouseholdCode(code);
         return code;
       },
 
@@ -147,6 +174,7 @@ export const useHouseholdStore = create<HouseholdState>()(
         ]));
 
         set({ householdCode: code, members });
+        await persistHouseholdCode(code);
         return {
           success: true,
           expenses: expSnap.docs.map((d) => d.data()),
@@ -156,11 +184,31 @@ export const useHouseholdStore = create<HouseholdState>()(
         };
       },
 
-      leaveHousehold: () => set({ householdCode: null, members: [] }),
+      leaveHousehold: () => {
+        set({ householdCode: null, members: [] });
+        persistHouseholdCode(null).catch(() => {});
+      },
     }),
     {
       name: 'household-storage',
       storage: createJSONStorage(() => AsyncStorage),
+      // householdCode NO se persiste aqui: vive en SecureStore (ver
+      // persistHouseholdCode/loadHouseholdCode) porque es la credencial de
+      // acceso al hogar compartido y AsyncStorage no esta cifrado.
+      partialize: (state) => ({
+        deviceId: state.deviceId,
+        deviceName: state.deviceName,
+        members: state.members,
+      }),
+      // Instalaciones previas a este cambio podian tener householdCode
+      // guardado en AsyncStorage (sin cifrar). Al rehidratar, ignoramos
+      // ese valor: la unica fuente de verdad pasa a ser SecureStore via
+      // loadHouseholdCode().
+      merge: (persistedState, currentState) => ({
+        ...currentState,
+        ...(persistedState as object),
+        householdCode: currentState.householdCode,
+      }),
     }
   )
 );

@@ -21,6 +21,7 @@ import UpdateToast from './src/components/UpdateToast';
 import * as Notifications from 'expo-notifications';
 import { requestNotificationPermissions, scheduleExpenseReminder, cancelExpenseReminder } from './src/utils/notifications';
 import { useSettingsStore } from './src/store/settingsStore';
+import { loadHouseholdCode } from './src/store/householdStore';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -80,6 +81,7 @@ export default function App() {
     logger.info('App started');
     checkIfUpdated();
     loadFonts();
+    loadHouseholdCode();
     requestNotificationPermissions().then(() => {
       const { expenseReminderEnabled } = useSettingsStore.getState();
       if (expenseReminderEnabled) {

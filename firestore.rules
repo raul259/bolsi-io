@@ -1,0 +1,108 @@
+rules_version = '2';
+
+// Bolsi.io — reglas de Firestore para "Hogar compartido"
+//
+// Modelo de seguridad: la app NO usa Firebase Auth. El "codigo de hogar"
+// (6 caracteres) es el unico secreto compartido que da acceso a los datos
+// de una familia. Estas reglas asumen ese modelo y se centran en:
+//   1. Impedir enumerar/listar TODOS los hogares (fuerza bruta de codigos).
+//   2. Impedir consultas "collection group" que crucen todos los hogares.
+//   3. Validar la forma de los documentos para evitar basura/objetos gigantes.
+// La proteccion real frente a fuerza bruta del codigo de 6 caracteres
+// requiere ademas activar Firebase App Check (ver PROGRESS.md / auditoria).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isValidMember(m) {
+      return m.keys().hasOnly(['deviceId', 'name', 'joinedAt'])
+        && m.deviceId is string && m.deviceId.size() > 0 && m.deviceId.size() < 100
+        && m.name is string && m.name.size() < 100
+        && m.joinedAt is string;
+    }
+
+    function isValidMembersList(members) {
+      return members is list
+        && members.size() > 0
+        && members.size() <= 20
+        && members[0] is map; // el validado detallado se hace fuera (map por elemento no iterable aqui de forma simple)
+    }
+
+    match /households/{code} {
+      // Lectura de UN hogar conocido (requiere saber el codigo exacto).
+      allow get: if true;
+      // Nunca permitir listar todos los hogares: eso permitiria enumerarlos.
+      allow list: if false;
+
+      allow create: if request.resource.data.keys().hasOnly(['createdAt', 'members'])
+        && request.resource.data.createdAt is string
+        && request.resource.data.members is list
+        && request.resource.data.members.size() == 1
+        && isValidMember(request.resource.data.members[0]);
+
+      // Solo se puede actualizar la lista de miembros; createdAt es inmutable
+      // y no se pueden anadir campos nuevos al documento del hogar.
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+        && request.resource.data.members is list
+        && request.resource.data.members.size() > 0
+        && request.resource.data.members.size() <= 20;
+
+      allow delete: if false;
+
+      match /expenses/{expenseId} {
+        allow list: if true;  // lista solo dentro de ESTE hogar conocido, no entre hogares
+        allow get: if true;
+        allow create, update: if request.resource.data.keys().hasAll(['id', 'amount', 'categoryId', 'description', 'date', 'recurrence', 'isRecurring'])
+          && request.resource.data.id is string
+          && request.resource.data.amount is number
+          && request.resource.data.amount >= 0 && request.resource.data.amount < 10000000
+          && request.resource.data.categoryId is string && request.resource.data.categoryId.size() < 100
+          && request.resource.data.description is string && request.resource.data.description.size() < 1000
+          && request.resource.data.date is string
+          && request.resource.data.isRecurring is bool;
+        allow delete: if true;
+      }
+
+      match /budgets/{budgetId} {
+        allow list: if true;
+        allow get: if true;
+        allow create, update: if request.resource.data.keys().hasAll(['id', 'categoryId', 'amount', 'month', 'alertAt'])
+          && request.resource.data.id is string
+          && request.resource.data.categoryId is string && request.resource.data.categoryId.size() < 100
+          && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount < 10000000
+          && request.resource.data.month is string
+          && request.resource.data.alertAt is number;
+        allow delete: if true;
+      }
+
+      match /vehicles/{vehicleId} {
+        allow list: if true;
+        allow get: if true;
+        allow create, update: if request.resource.data.keys().hasAll(['id', 'name', 'brand', 'model', 'year', 'licensePlate', 'currentKm', 'fuelType'])
+          && request.resource.data.id is string
+          && request.resource.data.name is string && request.resource.data.name.size() < 200
+          && request.resource.data.currentKm is number && request.resource.data.currentKm >= 0
+          && request.resource.data.year is number;
+        allow delete: if true;
+      }
+
+      match /accountEntries/{entryId} {
+        allow list: if true;
+        allow get: if true;
+        allow create, update: if request.resource.data.keys().hasAll(['id', 'type', 'amount', 'categoryId', 'description', 'date', 'recurrence', 'isRecurring'])
+          && request.resource.data.id is string
+          && request.resource.data.type in ['ingreso', 'gasto']
+          && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount < 10000000
+          && request.resource.data.categoryId is string && request.resource.data.categoryId.size() < 100
+          && request.resource.data.description is string && request.resource.data.description.size() < 1000
+          && request.resource.data.date is string
+          && request.resource.data.isRecurring is bool;
+        allow delete: if true;
+      }
+    }
+
+    // Todo lo demas (incluyendo cualquier consulta "collection group" que
+    // intente cruzar datos de todos los hogares a la vez) queda denegado
+    // por defecto al no existir ningun otro "match".
+  }
+}
