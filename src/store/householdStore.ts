@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as SecureStore from 'expo-secure-store';
 import {
   doc, getDoc, setDoc, collection, getDocs,
 } from 'firebase/firestore';
@@ -9,27 +8,52 @@ import { db } from '../config/firebase';
 import uuid from 'react-native-uuid';
 
 const HOUSEHOLD_CODE_KEY = 'household-code-secure';
+// Fallback en AsyncStorage: solo se usa si expo-secure-store no esta
+// disponible (p.ej. un build nativo anterior a este cambio recibiendo el
+// bundle por OTA). Import diferido (dynamic import) para no resolver el
+// modulo nativo al cargar el bundle si no existe en el binario instalado.
+const HOUSEHOLD_CODE_FALLBACK_KEY = 'household-code-fallback';
 
 async function persistHouseholdCode(code: string | null): Promise<void> {
   try {
+    const SecureStore = await import('expo-secure-store');
     if (code) {
       await SecureStore.setItemAsync(HOUSEHOLD_CODE_KEY, code);
     } else {
       await SecureStore.deleteItemAsync(HOUSEHOLD_CODE_KEY);
     }
+    await AsyncStorage.removeItem(HOUSEHOLD_CODE_FALLBACK_KEY);
   } catch {
-    // SecureStore no disponible (p.ej. web) — el codigo seguira funcionando
-    // en memoria durante la sesion, solo no persistira entre arranques.
+    try {
+      if (code) {
+        await AsyncStorage.setItem(HOUSEHOLD_CODE_FALLBACK_KEY, code);
+      } else {
+        await AsyncStorage.removeItem(HOUSEHOLD_CODE_FALLBACK_KEY);
+      }
+    } catch {
+      // ni SecureStore ni AsyncStorage disponibles — el codigo solo vivira
+      // en memoria durante esta sesion.
+    }
   }
 }
 
 /** Debe llamarse una vez al arrancar la app para recuperar el codigo del hogar. */
 export async function loadHouseholdCode(): Promise<void> {
   try {
+    const SecureStore = await import('expo-secure-store');
     const code = await SecureStore.getItemAsync(HOUSEHOLD_CODE_KEY);
+    if (code) {
+      useHouseholdStore.setState({ householdCode: code });
+      return;
+    }
+  } catch {
+    // expo-secure-store no disponible en este build — probar fallback
+  }
+  try {
+    const code = await AsyncStorage.getItem(HOUSEHOLD_CODE_FALLBACK_KEY);
     if (code) useHouseholdStore.setState({ householdCode: code });
   } catch {
-    // ignorar — sin codigo persistido no hay hogar activo al arrancar
+    // sin codigo persistido — no hay hogar activo al arrancar
   }
 }
 
