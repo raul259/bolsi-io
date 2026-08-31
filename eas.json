@@ -19,6 +19,17 @@
       },
       "channel": "production"
     },
+    "preview-test": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk",
+        "applicationIdSuffix": "test"
+      },
+      "env": {
+        "NPM_CONFIG_LEGACY_PEER_DEPS": "true"
+      },
+      "channel": "preview-test"
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production"
