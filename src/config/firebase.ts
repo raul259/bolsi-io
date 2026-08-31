@@ -15,7 +15,14 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 let db: ReturnType<typeof getFirestore>;
 try {
-  db = initializeFirestore(app, Platform.OS !== 'web' ? { experimentalForceLongPolling: true } : {});
+  // experimentalForceLongPolling (forzado) se ha visto colgando conexiones
+  // sin fallar ni responder en este dispositivo. experimentalAutoDetectLongPolling
+  // deja que el SDK decida el transporte y solo cae a long-polling si de
+  // verdad hace falta, evitando forzar un modo que puede quedarse colgado.
+  db = initializeFirestore(
+    app,
+    Platform.OS !== 'web' ? { experimentalAutoDetectLongPolling: true } : {}
+  );
 } catch {
   db = getFirestore(app);
 }
