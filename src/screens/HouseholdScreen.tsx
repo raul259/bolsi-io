@@ -13,6 +13,8 @@ import { useHouseholdStore } from '../store/householdStore';
 import { useExpenseStore } from '../store/expenseStore';
 import { useBudgetStore } from '../store/budgetStore';
 import { useVehicleStore } from '../store/vehicleStore';
+import { useAccountStore } from '../store/accountStore';
+import { logger } from '../utils/logger';
 
 export default function HouseholdScreen() {
   const COLORS = useColors();
@@ -41,7 +43,7 @@ export default function HouseholdScreen() {
   const handleCreate = async () => {
     Alert.alert(
       'Crear hogar compartido',
-      `Se compartiran ${expenses.length} gastos, ${budgets.length} presupuestos y ${vehicles.length} vehiculos. ¿Continuar?`,
+      `Se compartiran ${expenses.length} gastos, ${budgets.length} presupuestos, ${vehicles.length} vehiculos y ${useAccountStore.getState().entries.length} entradas del libro de cuentas. ¿Continuar?`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -53,7 +55,8 @@ export default function HouseholdScreen() {
               const currentExpenses = useExpenseStore.getState().expenses;
               const currentBudgets = useBudgetStore.getState().budgets;
               const currentVehicles = useVehicleStore.getState().vehicles;
-              const code = await createHousehold(currentExpenses, currentBudgets, currentVehicles);
+              const currentAccountEntries = useAccountStore.getState().entries;
+              const code = await createHousehold(currentExpenses, currentBudgets, currentVehicles, currentAccountEntries);
               if (mountedRef.current) {
                 Alert.alert(
                   '¡Hogar creado!',
@@ -61,6 +64,7 @@ export default function HouseholdScreen() {
                 );
               }
             } catch (e) {
+              logger.error('[Hogar] createHousehold failed', e instanceof Error ? e : new Error(String(e)), 'HouseholdScreen');
               if (mountedRef.current) {
                 Alert.alert('Error', 'No se pudo crear el hogar. Comprueba tu conexion.');
               }
@@ -90,6 +94,7 @@ export default function HouseholdScreen() {
       setMode('menu');
       Alert.alert('¡Unido al hogar!', 'Ya ves los datos compartidos en tiempo real.');
     } catch (e) {
+      logger.error('[Hogar] joinHousehold failed', e instanceof Error ? e : new Error(String(e)), 'HouseholdScreen');
       if (mountedRef.current) {
         Alert.alert('Error', 'No se pudo unir al hogar. Comprueba tu conexion.');
       }
@@ -112,6 +117,7 @@ export default function HouseholdScreen() {
             useExpenseStore.setState({ expenses: [] });
             useBudgetStore.setState({ budgets: [] });
             useVehicleStore.setState({ vehicles: [], activeVehicleId: null });
+            useAccountStore.setState({ entries: [] });
           },
         },
       ]

@@ -13,8 +13,6 @@ const firebaseConfig = {
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// initializeFirestore needs experimentalForceLongPolling on React Native (WebChannel doesn't work).
-// Use try/catch so re-evaluations (Expo Fast Refresh) fall back to getFirestore safely.
 let db: ReturnType<typeof getFirestore>;
 try {
   db = initializeFirestore(app, Platform.OS !== 'web' ? { experimentalForceLongPolling: true } : {});

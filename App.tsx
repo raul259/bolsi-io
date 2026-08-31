@@ -1,3 +1,13 @@
+// Polyfills para Firebase JS SDK en React Native
+import { decode, encode } from 'base-64';
+if (!global.btoa) (global as any).btoa = encode;
+if (!global.atob) (global as any).atob = decode;
+if (!(global as any).DOMException) {
+  (global as any).DOMException = class DOMException extends Error {
+    constructor(message?: string, public readonly name: string = 'DOMException') { super(message); }
+  };
+}
+
 import React, { useEffect, useState, Component } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -8,6 +18,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import AppNavigator from './src/navigation/AppNavigator';
 import { logger } from './src/utils/logger';
 import UpdateToast from './src/components/UpdateToast';
+import * as Notifications from 'expo-notifications';
+import { requestNotificationPermissions, scheduleExpenseReminder, cancelExpenseReminder } from './src/utils/notifications';
+import { useSettingsStore } from './src/store/settingsStore';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 class ErrorBoundary extends Component<{ children: React.ReactNode }, { error: Error | null }> {
   state = { error: null };
@@ -57,6 +80,14 @@ export default function App() {
     logger.info('App started');
     checkIfUpdated();
     loadFonts();
+    requestNotificationPermissions().then(() => {
+      const { expenseReminderEnabled } = useSettingsStore.getState();
+      if (expenseReminderEnabled) {
+        scheduleExpenseReminder().catch(() => {});
+      } else {
+        cancelExpenseReminder().catch(() => {});
+      }
+    });
   }, []);
 
   async function loadFonts() {
@@ -79,23 +110,40 @@ export default function App() {
     if (Platform.OS === 'web') return;
     try {
       const Updates = await import('expo-updates');
-      const currentId = (Updates as any).updateId ?? 'embedded';
+      const updateId = (Updates as any).updateId ?? 'embedded';
+      logger.info(`[OTA] start — updateId: ${updateId}`, 'checkIfUpdated');
 
-      // Mostrar toast si el update ya fue aplicado en el arranque anterior
-      const storedId = await AsyncStorage.getItem('last-update-id');
-      if (storedId !== null && storedId !== currentId) {
+      // Caso 1: actualización aplicada por nuestro reloadAsync (flag explícito)
+      const justUpdated = await AsyncStorage.getItem('just-updated');
+      if (justUpdated === 'true') {
+        await AsyncStorage.removeItem('just-updated');
+        await AsyncStorage.setItem('last-update-date', new Date().toISOString());
+        await AsyncStorage.setItem('last-update-id', updateId);
         setShowUpdateToast(true);
+        logger.info('[OTA] toast shown (flag)', 'checkIfUpdated');
+      } else {
+        // Caso 2: actualización aplicada por el sistema nativo (comparar IDs)
+        const storedId = await AsyncStorage.getItem('last-update-id');
+        logger.info(`[OTA] storedId: ${storedId}`, 'checkIfUpdated');
+        if (storedId !== null && storedId !== updateId) {
+          await AsyncStorage.setItem('last-update-date', new Date().toISOString());
+          setShowUpdateToast(true);
+          logger.info('[OTA] toast shown (native update)', 'checkIfUpdated');
+        }
+        await AsyncStorage.setItem('last-update-id', updateId);
       }
-      await AsyncStorage.setItem('last-update-id', currentId);
 
-      // Buscar y descargar updates disponibles
+      // Buscar nuevas actualizaciones pendientes
       const check = await (Updates as any).checkForUpdateAsync();
+      logger.info(`[OTA] checkForUpdate: isAvailable=${check.isAvailable}`, 'checkIfUpdated');
       if (check.isAvailable) {
         await (Updates as any).fetchUpdateAsync();
+        logger.info('[OTA] fetchUpdate done — setting flag + reloading', 'checkIfUpdated');
+        await AsyncStorage.setItem('just-updated', 'true');
         await (Updates as any).reloadAsync();
       }
-    } catch {
-      // silently ignore — no interrumpir la app si falla el check
+    } catch (e: any) {
+      logger.error('[OTA] checkIfUpdated error', e instanceof Error ? e : new Error(String(e)), 'checkIfUpdated');
     }
   }
 

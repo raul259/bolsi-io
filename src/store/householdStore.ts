@@ -35,6 +35,7 @@ interface HouseholdState {
     expenses: any[];
     budgets: any[];
     vehicles: any[];
+    accountEntries?: any[];
   }>;
 
   leaveHousehold: () => void;
@@ -47,13 +48,25 @@ function generateCode(): string {
   ).join('');
 }
 
-function withTimeout<T>(promise: Promise<T>, ms = 15000): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms = 20000): Promise<T> {
   return Promise.race([
     promise,
     new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error('timeout')), ms)
     ),
   ]);
+}
+
+async function withRetry<T>(fn: () => Promise<T>, attempts = 3, ms = 20000): Promise<T> {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await withTimeout(fn(), ms);
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError;
 }
 
 export const useHouseholdStore = create<HouseholdState>()(
@@ -77,7 +90,7 @@ export const useHouseholdStore = create<HouseholdState>()(
         };
 
         // Subir a Firestore primero, luego activar localmente
-        await withTimeout(setDoc(doc(db, 'households', code), {
+        await withRetry(() => setDoc(doc(db, 'households', code), {
           createdAt: new Date().toISOString(),
           members: [member],
         }));
@@ -95,7 +108,7 @@ export const useHouseholdStore = create<HouseholdState>()(
         for (const a of initialAccountEntries) {
           uploads.push(setDoc(doc(db, 'households', code, 'accountEntries', a.id), a));
         }
-        await withTimeout(Promise.all(uploads));
+        await withRetry(() => Promise.all(uploads));
 
         set({ householdCode: code, members: [member] });
         return code;
@@ -106,7 +119,7 @@ export const useHouseholdStore = create<HouseholdState>()(
         const { deviceId, deviceName } = get();
 
         const householdRef = doc(db, 'households', code);
-        const snap = await withTimeout(getDoc(householdRef));
+        const snap = await withRetry(() => getDoc(householdRef));
 
         if (!snap.exists()) {
           return { success: false, error: 'Codigo no encontrado', expenses: [], budgets: [], vehicles: [] };
@@ -123,10 +136,10 @@ export const useHouseholdStore = create<HouseholdState>()(
         );
         const members = [...existingMembers, member];
 
-        await withTimeout(setDoc(householdRef, { ...data, members }, { merge: true }));
+        await withRetry(() => setDoc(householdRef, { ...data, members }, { merge: true }));
 
         // Descargar datos existentes del hogar
-        const [expSnap, budSnap, vehSnap, accSnap] = await withTimeout(Promise.all([
+        const [expSnap, budSnap, vehSnap, accSnap] = await withRetry(() => Promise.all([
           getDocs(collection(db, 'households', code, 'expenses')),
           getDocs(collection(db, 'households', code, 'budgets')),
           getDocs(collection(db, 'households', code, 'vehicles')),

@@ -9,6 +9,7 @@ import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { useHouseholdStore } from './householdStore';
 import { logger } from '../utils/logger';
+import { sendBudgetAlert } from '../utils/notifications';
 
 function getHouseholdCode(): string | null {
   return useHouseholdStore.getState().householdCode;
@@ -41,6 +42,32 @@ interface ExpenseState {
   seedRecurringForMonth: (month: string) => void;
 }
 
+function checkBudgetAlert(expense: Expense) {
+  // Importación diferida para evitar ciclo de dependencias
+  const { useBudgetStore } = require('./budgetStore');
+  const budgetStore = useBudgetStore.getState();
+  const month = expense.date.slice(0, 7);
+  const budget = budgetStore.getBudgetForCategory(expense.categoryId, month);
+  if (!budget) return;
+
+  const allExpenses = useExpenseStore.getState().expenses;
+  const spent = allExpenses
+    .filter((e) => e.categoryId === expense.categoryId && e.date.startsWith(month))
+    .reduce((sum, e) => sum + e.amount, 0);
+
+  const prevSpent = spent - expense.amount;
+  const prevPercent = (prevSpent / budget.amount) * 100;
+  const newPercent = (spent / budget.amount) * 100;
+
+  const thresholds = [budget.alertAt, 100];
+  const crossed = thresholds.some((t) => prevPercent < t && newPercent >= t);
+  if (!crossed) return;
+
+  const category = getCategoryById(expense.categoryId);
+  const categoryName = category?.name ?? expense.categoryId;
+  sendBudgetAlert(categoryName, newPercent, spent, budget.amount).catch(() => {});
+}
+
 export const useExpenseStore = create<ExpenseState>()(
   persist(
     (set, get) => ({
@@ -54,6 +81,8 @@ export const useExpenseStore = create<ExpenseState>()(
           setDoc(doc(db, 'households', code, 'expenses', newExpense.id), sanitize(newExpense))
             .catch((e) => logger.warn(`[Sync] addExpense: ${e?.message ?? e}`, 'expenseStore'));
         }
+        // Comprobar presupuesto tras añadir el gasto
+        checkBudgetAlert(newExpense);
       },
 
       batchAddExpenses: (expensesInput) => {

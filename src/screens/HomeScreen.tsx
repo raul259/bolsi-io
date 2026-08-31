@@ -58,6 +58,19 @@ export default function HomeScreen() {
     () => projectMonthEnd(summary.totalSpent, currentMonth),
     [summary.totalSpent, currentMonth]
   );
+
+  const budgetAlerts = useMemo(() => {
+    return monthBudgets
+      .map((b) => {
+        const usage = getBudgetUsage(b.categoryId, currentMonth, summary.byCategory[b.categoryId] ?? 0);
+        if (!usage) return null;
+        if (usage.percent < b.alertAt) return null;
+        const category = getCategoryById(b.categoryId);
+        return { budget: b, usage, categoryName: category?.name ?? b.categoryId, isOver: usage.isOver };
+      })
+      .filter(Boolean) as { budget: any; usage: any; categoryName: string; isOver: boolean }[];
+  }, [monthBudgets, summary, expenses]);
+
   const activeVehicle = useMemo(() => getActiveVehicle(), [vehicles]);
   const vehicleAlerts = useMemo(
     () => (activeVehicle ? getUpcomingAlerts(activeVehicle.id) : []),
@@ -125,6 +138,34 @@ export default function HomeScreen() {
             </View>
           </View>
         </View>
+
+        {/* Alertas de presupuesto */}
+        {budgetAlerts.length > 0 && (
+          <View style={styles.budgetAlertsBox}>
+            {budgetAlerts.map(({ budget, usage, categoryName, isOver }) => (
+              <TouchableOpacity
+                key={budget.id}
+                style={[styles.budgetAlertRow, isOver ? styles.budgetAlertOver : styles.budgetAlertWarn]}
+                onPress={() => navigation.navigate('Budget' as any)}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name={isOver ? 'alert-circle' : 'warning-outline'}
+                  size={18}
+                  color={isOver ? COLORS.danger : COLORS.warning}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.budgetAlertTitle, { color: isOver ? COLORS.danger : COLORS.warning }]}>
+                    {isOver ? 'Presupuesto superado' : 'Presupuesto al límite'}
+                  </Text>
+                  <Text style={styles.budgetAlertDesc}>
+                    {categoryName}: {formatCurrency(usage.spent)} / {formatCurrency(usage.budget)} ({Math.round(usage.percent)}%)
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
 
         {/* Proyeccion de gasto */}
         {projection.daysRemaining > 0 && summary.totalSpent > 0 && (
@@ -334,5 +375,15 @@ function makeStyles(C: ColorScheme) {
       shadowRadius: 12,
       elevation: 8,
     },
+    budgetAlertsBox: { gap: SPACING.xs, marginBottom: SPACING.sm },
+    budgetAlertRow: {
+      flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
+      borderRadius: BORDER_RADIUS.lg, padding: SPACING.sm + 2,
+      borderWidth: 1,
+    },
+    budgetAlertOver: { backgroundColor: C.danger + '12', borderColor: C.danger + '44' },
+    budgetAlertWarn: { backgroundColor: C.warning + '12', borderColor: C.warning + '44' },
+    budgetAlertTitle: { fontSize: FONTS.sizes.xs, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+    budgetAlertDesc: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginTop: 1 },
   });
 }

@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback, useRef } from 'react';
+import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,8 @@ import {
   Platform,
 } from 'react-native';
 import { logger, ErrorLog } from '../utils/logger';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { scheduleExpenseReminder, cancelExpenseReminder } from '../utils/notifications';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, NavigationProp } from '@react-navigation/native';
@@ -32,7 +34,7 @@ export default function SettingsScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
   const { isDark, toggleTheme } = useThemeStore();
-  const { budgetAlertsEnabled, vehicleRemindersEnabled, toggleBudgetAlerts, toggleVehicleReminders } = useSettingsStore();
+  const { budgetAlertsEnabled, vehicleRemindersEnabled, expenseReminderEnabled, toggleBudgetAlerts, toggleVehicleReminders, toggleExpenseReminder } = useSettingsStore();
 
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { householdCode } = useHouseholdStore();
@@ -44,7 +46,21 @@ export default function SettingsScreen() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showLogsModal, setShowLogsModal] = useState(false);
   const [errorLogs, setErrorLogs] = useState<ErrorLog[]>([]);
+  const [lastUpdateDate, setLastUpdateDate] = useState<string | null>(null);
   const resettingRef = useRef(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem('last-update-date').then((val) => setLastUpdateDate(val));
+  }, []);
+
+  const handleToggleExpenseReminder = useCallback(async (val: boolean) => {
+    toggleExpenseReminder();
+    if (val) {
+      await scheduleExpenseReminder().catch(() => {});
+    } else {
+      await cancelExpenseReminder().catch(() => {});
+    }
+  }, [toggleExpenseReminder]);
 
   const handleOpenLogs = useCallback(async () => {
     const logs = await logger.getLogs();
@@ -307,7 +323,7 @@ export default function SettingsScreen() {
               thumbColor={budgetAlertsEnabled ? COLORS.primary : COLORS.textMuted}
             />
           </View>
-          <View style={[styles.settingsItem, { borderBottomWidth: 0 }]}>
+          <View style={styles.settingsItem}>
             <Ionicons name="car-outline" size={20} color={COLORS.textSecondary} />
             <View style={{ flex: 1 }}>
               <Text style={styles.settingsLabel}>Recordatorios de vehiculo</Text>
@@ -318,6 +334,19 @@ export default function SettingsScreen() {
               onValueChange={toggleVehicleReminders}
               trackColor={{ false: COLORS.border, true: COLORS.primary + '80' }}
               thumbColor={vehicleRemindersEnabled ? COLORS.primary : COLORS.textMuted}
+            />
+          </View>
+          <View style={[styles.settingsItem, { borderBottomWidth: 0 }]}>
+            <Ionicons name="time-outline" size={20} color={COLORS.textSecondary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.settingsLabel}>Recordatorio de gastos</Text>
+              <Text style={styles.settingsSubLabel}>Aviso cada 5 horas para anotar gastos</Text>
+            </View>
+            <Switch
+              value={expenseReminderEnabled}
+              onValueChange={handleToggleExpenseReminder}
+              trackColor={{ false: COLORS.border, true: COLORS.primary + '80' }}
+              thumbColor={expenseReminderEnabled ? COLORS.primary : COLORS.textMuted}
             />
           </View>
         </View>
@@ -527,6 +556,15 @@ export default function SettingsScreen() {
             </View>
             <Text style={styles.appName}>Bolsi.io</Text>
             <Text style={styles.appVersion}>Version 1.0.0</Text>
+            {lastUpdateDate ? (
+              <Text style={styles.appLastUpdate}>
+                Ultima actualizacion:{' '}
+                {new Date(lastUpdateDate).toLocaleDateString('es-ES', {
+                  day: '2-digit', month: 'short', year: 'numeric',
+                  hour: '2-digit', minute: '2-digit',
+                })}
+              </Text>
+            ) : null}
             <Text style={styles.appDesc}>
               App de control de gastos personales con presupuestos por categoria, graficas de evolucion y seguimiento de vehiculo.
             </Text>
@@ -689,7 +727,8 @@ function makeStyles(C: ColorScheme) {
       justifyContent: 'center',
     },
     appName: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: '800', marginBottom: 2 },
-    appVersion: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginBottom: SPACING.md },
+    appVersion: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginBottom: SPACING.xs },
+    appLastUpdate: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginBottom: SPACING.md, opacity: 0.7 },
     appDesc: { color: C.textSecondary, fontSize: FONTS.sizes.sm, textAlign: 'center', lineHeight: 20, marginBottom: SPACING.md },
     modalStats: { flexDirection: 'row', gap: SPACING.lg, marginBottom: SPACING.lg },
     modalStat: { alignItems: 'center' },

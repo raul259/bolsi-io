@@ -5,8 +5,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 interface SettingsState {
   budgetAlertsEnabled: boolean;
   vehicleRemindersEnabled: boolean;
+  expenseReminderEnabled: boolean;
   toggleBudgetAlerts: () => void;
   toggleVehicleReminders: () => void;
+  toggleExpenseReminder: () => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -14,10 +16,13 @@ export const useSettingsStore = create<SettingsState>()(
     (set) => ({
       budgetAlertsEnabled: true,
       vehicleRemindersEnabled: true,
+      expenseReminderEnabled: true,
       toggleBudgetAlerts: () =>
         set((s) => ({ budgetAlertsEnabled: !s.budgetAlertsEnabled })),
       toggleVehicleReminders: () =>
         set((s) => ({ vehicleRemindersEnabled: !s.vehicleRemindersEnabled })),
+      toggleExpenseReminder: () =>
+        set((s) => ({ expenseReminderEnabled: !s.expenseReminderEnabled })),
     }),
     {
       name: 'settings-storage',
