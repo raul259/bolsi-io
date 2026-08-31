@@ -21,11 +21,19 @@ service cloud.firestore {
         && m.joinedAt is string;
     }
 
-    function isValidMembersList(members) {
-      return members is list
-        && members.size() > 0
-        && members.size() <= 20
-        && members[0] is map; // el validado detallado se hace fuera (map por elemento no iterable aqui de forma simple)
+    // Valida el campo SOLO si esta presente. Evita romper documentos ya
+    // existentes creados con una version anterior de la app que no tenia
+    // ese campo todavia (p.ej. presupuestos sin "alertAt", vehiculos sin
+    // "fuelType"). El objetivo de estas reglas es evitar basura/objetos
+    // desproporcionados, no forzar una migracion de esquema.
+    function isNumberIfPresent(data, field, min, max) {
+      return !(field in data) || (data[field] is number && data[field] >= min && data[field] <= max);
+    }
+    function isStringIfPresent(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+    function isBoolIfPresent(data, field) {
+      return !(field in data) || data[field] is bool;
     }
 
     match /households/{code} {
@@ -52,51 +60,38 @@ service cloud.firestore {
       match /expenses/{expenseId} {
         allow list: if true;  // lista solo dentro de ESTE hogar conocido, no entre hogares
         allow get: if true;
-        allow create, update: if request.resource.data.keys().hasAll(['id', 'amount', 'categoryId', 'description', 'date', 'recurrence', 'isRecurring'])
-          && request.resource.data.id is string
-          && request.resource.data.amount is number
-          && request.resource.data.amount >= 0 && request.resource.data.amount < 10000000
-          && request.resource.data.categoryId is string && request.resource.data.categoryId.size() < 100
-          && request.resource.data.description is string && request.resource.data.description.size() < 1000
-          && request.resource.data.date is string
-          && request.resource.data.isRecurring is bool;
+        allow create, update: if isNumberIfPresent(request.resource.data, 'amount', -10000000, 10000000)
+          && isStringIfPresent(request.resource.data, 'categoryId', 200)
+          && isStringIfPresent(request.resource.data, 'description', 2000)
+          && isBoolIfPresent(request.resource.data, 'isRecurring');
         allow delete: if true;
       }
 
       match /budgets/{budgetId} {
         allow list: if true;
         allow get: if true;
-        allow create, update: if request.resource.data.keys().hasAll(['id', 'categoryId', 'amount', 'month', 'alertAt'])
-          && request.resource.data.id is string
-          && request.resource.data.categoryId is string && request.resource.data.categoryId.size() < 100
-          && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount < 10000000
-          && request.resource.data.month is string
-          && request.resource.data.alertAt is number;
+        allow create, update: if isNumberIfPresent(request.resource.data, 'amount', -10000000, 10000000)
+          && isStringIfPresent(request.resource.data, 'categoryId', 200)
+          && isNumberIfPresent(request.resource.data, 'alertAt', 0, 1000);
         allow delete: if true;
       }
 
       match /vehicles/{vehicleId} {
         allow list: if true;
         allow get: if true;
-        allow create, update: if request.resource.data.keys().hasAll(['id', 'name', 'brand', 'model', 'year', 'licensePlate', 'currentKm', 'fuelType'])
-          && request.resource.data.id is string
-          && request.resource.data.name is string && request.resource.data.name.size() < 200
-          && request.resource.data.currentKm is number && request.resource.data.currentKm >= 0
-          && request.resource.data.year is number;
+        allow create, update: if isStringIfPresent(request.resource.data, 'name', 300)
+          && isNumberIfPresent(request.resource.data, 'currentKm', -1, 10000000)
+          && isNumberIfPresent(request.resource.data, 'year', 1900, 2100);
         allow delete: if true;
       }
 
       match /accountEntries/{entryId} {
         allow list: if true;
         allow get: if true;
-        allow create, update: if request.resource.data.keys().hasAll(['id', 'type', 'amount', 'categoryId', 'description', 'date', 'recurrence', 'isRecurring'])
-          && request.resource.data.id is string
-          && request.resource.data.type in ['ingreso', 'gasto']
-          && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount < 10000000
-          && request.resource.data.categoryId is string && request.resource.data.categoryId.size() < 100
-          && request.resource.data.description is string && request.resource.data.description.size() < 1000
-          && request.resource.data.date is string
-          && request.resource.data.isRecurring is bool;
+        allow create, update: if isNumberIfPresent(request.resource.data, 'amount', -10000000, 10000000)
+          && isStringIfPresent(request.resource.data, 'categoryId', 200)
+          && isStringIfPresent(request.resource.data, 'description', 2000)
+          && isBoolIfPresent(request.resource.data, 'isRecurring');
         allow delete: if true;
       }
     }
