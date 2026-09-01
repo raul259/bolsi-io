@@ -7,10 +7,17 @@ import { format, getDaysInMonth, getDate, subMonths } from 'date-fns';
 
 /**
  * Calcula la proyeccion de gasto al cierre del mes.
- * Basado en el ritmo de gasto actual (gasto diario promedio * dias restantes).
+ *
+ * Solo se extrapola el gasto VARIABLE (gasto diario promedio * dias
+ * restantes) — el gasto recurrente/fijo (alquiler, seguro, suscripciones...)
+ * ya se conoce integro para el mes y se suma tal cual, sin re-proyectarlo.
+ * Si no se separaran, un gasto fijo grande pagado el dia 1 (ej. alquiler)
+ * inflaria el promedio diario como si fuera a repetirse cada dia del mes,
+ * disparando la proyeccion a cifras absurdas.
  */
 export function projectMonthEnd(
-  currentSpent: number,
+  recurringTotal: number,
+  variableTotal: number,
   month: string
 ): {
   projected: number;
@@ -23,8 +30,8 @@ export function projectMonthEnd(
   const daysPassed = getDate(today);
   const daysRemaining = daysInMonth - daysPassed;
 
-  const dailyAverage = daysPassed > 0 ? currentSpent / daysPassed : 0;
-  const projected = currentSpent + dailyAverage * daysRemaining;
+  const dailyAverage = daysPassed > 0 ? variableTotal / daysPassed : 0;
+  const projected = recurringTotal + variableTotal + dailyAverage * daysRemaining;
 
   return { projected, dailyAverage, daysRemaining };
 }

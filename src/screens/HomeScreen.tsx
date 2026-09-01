@@ -55,8 +55,8 @@ export default function HomeScreen() {
   );
   const monthBudgets = useMemo(() => getBudgetsByMonth(currentMonth), [currentMonth, budgets]);
   const projection = useMemo(
-    () => projectMonthEnd(summary.totalSpent, currentMonth),
-    [summary.totalSpent, currentMonth]
+    () => projectMonthEnd(summary.recurringTotal, summary.variableTotal, currentMonth),
+    [summary.recurringTotal, summary.variableTotal, currentMonth]
   );
 
   const budgetAlerts = useMemo(() => {
