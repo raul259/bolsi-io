@@ -8,7 +8,6 @@ import { shareText } from '../utils/shareText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { BarChart } from 'react-native-gifted-charts';
 import { format, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -16,6 +15,7 @@ import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '..
 import { useColors } from '../hooks/useColors';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import Button from '../components/Button';
+import BarsChart from '../components/BarsChart';
 import { useAccountStore } from '../store/accountStore';
 import { getCategoryById } from '../constants/categories';
 import { formatCurrency, formatCompact } from '../utils/formatters';
@@ -93,29 +93,6 @@ export default function AccountScreen() {
   }, [period, entries, currentMonth]);
 
   const grouped = useMemo(() => groupEntriesByDate(listEntries), [listEntries]);
-
-  const barData = useMemo(() => {
-    const ingressData = evolution.map((m) => ({
-      value: m.ingresos,
-      label: m.label.slice(0, 3),
-      frontColor: COLORS.success,
-      spacing: 2,
-      barWidth: period === 'año' ? 10 : 16,
-    }));
-    const gastosData = evolution.map((m) => ({
-      value: m.gastos,
-      frontColor: COLORS.danger,
-      barWidth: period === 'año' ? 10 : 16,
-      spacing: period === 'año' ? 6 : 12,
-    }));
-    // interleave: ingreso, gasto, ingreso, gasto...
-    const result: any[] = [];
-    for (let i = 0; i < ingressData.length; i++) {
-      result.push(ingressData[i]);
-      result.push(gastosData[i]);
-    }
-    return result;
-  }, [evolution, COLORS, period]);
 
   const maxBar = Math.max(...evolution.flatMap((m) => [m.ingresos, m.gastos]), 1);
 
@@ -212,27 +189,16 @@ export default function AccountScreen() {
           <Text style={styles.legendText}>Gastos</Text>
         </View>
       </View>
-      {barData.length === 0 || evolution.every((m) => m.ingresos === 0 && m.gastos === 0) ? (
+      {evolution.length === 0 || evolution.every((m) => m.ingresos === 0 && m.gastos === 0) ? (
         <Text style={styles.noData}>Sin movimientos en este periodo</Text>
       ) : (
-        <BarChart
-          data={barData}
+        <BarsChart
+          groups={evolution.map((m) => ({ label: m.label.slice(0, 3), values: [m.ingresos, m.gastos] }))}
+          colors={[COLORS.success, COLORS.danger]}
           width={chartWidth}
           height={160}
-          noOfSections={4}
-          yAxisColor="transparent"
-          xAxisColor={COLORS.border}
-          xAxisLabelTextStyle={styles.axisLabel}
-          yAxisTextStyle={styles.axisLabel}
-          formatYLabel={(v) => {
-            const n = parseFloat(v);
-            if (n >= 1000) return `${Math.round(n / 1000)}K`;
-            return `${Math.round(n)}`;
-          }}
-          hideRules
-          barBorderRadius={4}
           maxValue={maxBar * 1.2}
-          labelWidth={period === 'año' ? 24 : 36}
+          theme={COLORS}
         />
       )}
     </View>

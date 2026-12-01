@@ -11,11 +11,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import Button from '../components/Button';
-import { PieChart, BarChart } from 'react-native-gifted-charts';
+import BarsChart from '../components/BarsChart';
+import Svg, { Path, Circle } from 'react-native-svg';
 import { format, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font, categoryTint } from '../constants/theme';
 import FloatingAddButton from '../components/FloatingAddButton';
 import { useColors } from '../hooks/useColors';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
@@ -27,12 +28,75 @@ import { ChartPeriod } from '../types';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-function formatAxisLabel(label: string): string {
-  const n = parseFloat(label);
-  if (isNaN(n)) return label;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace('.', ',')}M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
-  return `${Math.round(n)}`;
+const PIE_RADIUS = 100;
+const PIE_INNER = 62;
+
+type PieItem = { value: number; color: string; label: string; categoryId: string };
+
+function polar(r: number, ang: number) {
+  return { x: PIE_RADIUS + r * Math.cos(ang), y: PIE_RADIUS + r * Math.sin(ang) };
+}
+
+// Sector de anillo entre dos angulos (radianes)
+function sectorPath(a0: number, a1: number): string {
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  const o0 = polar(PIE_RADIUS, a0);
+  const o1 = polar(PIE_RADIUS, a1);
+  const i0 = polar(PIE_INNER, a0);
+  const i1 = polar(PIE_INNER, a1);
+  return [
+    `M ${o0.x} ${o0.y}`,
+    `A ${PIE_RADIUS} ${PIE_RADIUS} 0 ${large} 1 ${o1.x} ${o1.y}`,
+    `L ${i1.x} ${i1.y}`,
+    `A ${PIE_INNER} ${PIE_INNER} 0 ${large} 0 ${i0.x} ${i0.y}`,
+    'Z',
+  ].join(' ');
+}
+
+// Donut: un solo sector (100%) se dibuja como circulo con trazo
+function DonutSvg({
+  data,
+  selected,
+  onSelect,
+}: {
+  data: PieItem[];
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const total = data.reduce((s, d) => s + d.value, 0) || 1;
+  const size = PIE_RADIUS * 2;
+  const mid = (PIE_RADIUS + PIE_INNER) / 2;
+  let acc = -Math.PI / 2;
+  return (
+    <Svg width={size} height={size}>
+      {data.length === 1 ? (
+        <Circle
+          cx={PIE_RADIUS}
+          cy={PIE_RADIUS}
+          r={mid}
+          stroke={data[0].color}
+          strokeWidth={PIE_RADIUS - PIE_INNER}
+          fill="none"
+          onPress={() => onSelect(data[0].categoryId)}
+        />
+      ) : (
+        data.map((d) => {
+          const a0 = acc;
+          const a1 = acc + (d.value / total) * Math.PI * 2;
+          acc = a1;
+          return (
+            <Path
+              key={d.categoryId}
+              d={sectorPath(a0, a1)}
+              fill={d.color}
+              opacity={selected && selected !== d.categoryId ? 0.4 : 1}
+              onPress={() => onSelect(d.categoryId)}
+            />
+          );
+        })
+      )}
+    </Svg>
+  );
 }
 
 const PERIOD_OPTIONS: { value: ChartPeriod; label: string }[] = [
@@ -80,14 +144,14 @@ export default function ChartsScreen() {
         othersTotal += amount;
       } else {
         const cat = getCategoryById(categoryId);
-        main.push({ value: amount, color: cat?.color ?? COLORS.textMuted, label: cat?.name ?? categoryId, categoryId });
+        main.push({ value: amount, color: categoryTint(cat?.color ?? COLORS.textMuted, COLORS), label: cat?.name ?? categoryId, categoryId });
       }
     }
     if (othersTotal > 0) {
       main.push({ value: othersTotal, color: COLORS.textMuted, label: 'Otros', categoryId: '__others__' });
     }
     return main;
-  }, [summary, COLORS.textMuted]);
+  }, [summary, COLORS]);
 
   const barData = useMemo(() => {
     if (period === 'mes') {
@@ -147,23 +211,12 @@ export default function ChartsScreen() {
               </View>
             </View>
           ) : (
-            <BarChart
-              data={barData}
+            <BarsChart
+              groups={barData.map((d) => ({ label: d.label, values: [d.value] }))}
+              colors={[COLORS.primary]}
               width={barChartWidth}
-              height={180}
-              barWidth={barData.length > 6 ? 20 : 36}
-              spacing={barData.length > 6 ? 8 : 16}
-              roundedTop
-              noOfSections={4}
-              yAxisColor="transparent"
-              xAxisColor={COLORS.border}
-              xAxisLabelTextStyle={styles.axisLabel}
-              yAxisTextStyle={styles.axisLabel}
-              formatYLabel={formatAxisLabel}
-              hideRules
-              barBorderRadius={BORDER_RADIUS.sm}
               maxValue={maxBar * 1.2}
-              labelWidth={barData.length > 6 ? 28 : 40}
+              theme={COLORS}
             />
           )}
         </View>
@@ -183,27 +236,23 @@ export default function ChartsScreen() {
           ) : (
             <>
               <View style={styles.pieContainer}>
-                <PieChart
-                  data={pieData}
-                  donut
-                  radius={100}
-                  innerRadius={62}
-                  centerLabelComponent={() => (
-                    <View style={styles.pieCenter}>
-                      <Text style={styles.pieCenterAmount}>
-                        {formatCompact(selectedSlice
-                          ? pieData.find((d) => d.categoryId === selectedSlice)?.value ?? totalPie
-                          : totalPie)}
-                      </Text>
-                      <Text style={styles.pieCenterLabel}>
-                        {selectedSlice ? getCategoryById(selectedSlice)?.name ?? '' : 'Total'}
-                      </Text>
-                    </View>
-                  )}
-                  onPress={(item: any) => {
-                    setSelectedSlice(selectedSlice === item.categoryId ? null : item.categoryId);
-                  }}
-                />
+                <View style={{ width: PIE_RADIUS * 2, height: PIE_RADIUS * 2 }}>
+                  <DonutSvg
+                    data={pieData}
+                    selected={selectedSlice}
+                    onSelect={(id) => setSelectedSlice(selectedSlice === id ? null : id)}
+                  />
+                  <View style={[styles.pieCenter, styles.pieCenterAbs]} pointerEvents="none">
+                    <Text style={styles.pieCenterAmount}>
+                      {formatCompact(selectedSlice
+                        ? pieData.find((d) => d.categoryId === selectedSlice)?.value ?? totalPie
+                        : totalPie)}
+                    </Text>
+                    <Text style={styles.pieCenterLabel}>
+                      {selectedSlice ? getCategoryById(selectedSlice)?.name ?? '' : 'Total'}
+                    </Text>
+                  </View>
+                </View>
               </View>
 
               {/* Leyenda */}
@@ -309,6 +358,7 @@ function makeStyles(C: ColorScheme) {
     axisLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
     pieContainer: { alignItems: 'center', marginBottom: SPACING.md },
     pieCenter: { alignItems: 'center' },
+    pieCenterAbs: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center' },
     pieCenterAmount: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold'), fontVariant: ['tabular-nums'] },
     pieCenterLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, textAlign: 'center', ...font('regular') },
     legend: { gap: SPACING.xs },

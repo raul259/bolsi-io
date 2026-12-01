@@ -8,7 +8,6 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     const nativeOnlyModules = [
       'react-native-worklets-core',
       'react-native-worklets',
-      'react-native-gifted-charts',
     ];
     if (moduleName === 'react-native-reanimated') {
       return {
