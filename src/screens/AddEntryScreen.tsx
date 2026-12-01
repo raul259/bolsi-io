@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
-  StyleSheet, KeyboardAvoidingView, Keyboard, Platform, ToastAndroid,
+  StyleSheet, KeyboardAvoidingView, Keyboard, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import { format, parse, isValid } from 'date-fns';
 
 import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
 import Button from '../components/Button';
+import { showToast } from '../components/AppToast';
 import { useColors } from '../hooks/useColors';
 import { CATEGORIES, INCOME_CATEGORIES } from '../constants/categories';
 import { useAccountStore } from '../store/accountStore';
@@ -21,6 +22,18 @@ const AMOUNT_SIZE_MEDIUM = 42;
 const AMOUNT_SIZE_SMALL = 32;
 const AMOUNT_SIGN_SIZE = 40;
 const CURRENCY_SIZE = 32;
+
+// Devuelve la fecha normalizada dd/MM/yyyy o null si no es valida
+function normalizeDate(input: string): string | null {
+  const m = input.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return null;
+  const norm = `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[3]}`;
+  const parsed = parse(norm, 'dd/MM/yyyy', new Date());
+  if (!isValid(parsed) || format(parsed, 'dd/MM/yyyy') !== norm) return null;
+  const year = parsed.getFullYear();
+  if (year < 2000 || year > 2100) return null;
+  return norm;
+}
 
 const RECURRENCE_OPTIONS: { value: RecurrenceType; label: string }[] = [
   { value: 'ninguna', label: 'Sin repeticion' },
@@ -60,12 +73,17 @@ export default function AddEntryScreen() {
   const [recurrence, setRecurrence] = useState<RecurrenceType>(editEntry?.recurrence ?? 'ninguna');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(editEntry?.paymentMethod ?? null);
   const [notes, setNotes] = useState(editEntry?.notes ?? '');
+  const [showErrors, setShowErrors] = useState(false);
 
   const categories = entryType === 'ingreso' ? INCOME_CATEGORIES : CATEGORIES;
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId) ?? null;
 
   const parsedAmount = parseFloat(amount.replace(',', '.'));
-  const canSave = !isNaN(parsedAmount) && parsedAmount > 0 && selectedCategoryId !== null;
+  const amountValid = !isNaN(parsedAmount) && parsedAmount > 0;
+  const categoryValid = selectedCategoryId !== null;
+  const normalizedDate = normalizeDate(date);
+  const dateValid = normalizedDate !== null;
+  const canSave = amountValid && categoryValid && dateValid;
 
   const accentColor = entryType === 'ingreso' ? COLORS.success : COLORS.danger;
 
@@ -84,10 +102,14 @@ export default function AddEntryScreen() {
   };
 
   const handleSave = useCallback(() => {
-    if (!canSave || !selectedCategoryId) return;
+    if (!canSave || !selectedCategoryId || !normalizedDate) {
+      setShowErrors(true);
+      showToast('Revisa los campos marcados', 'error');
+      return;
+    }
 
-    const parsed = parse(date, 'dd/MM/yyyy', new Date());
-    const isoDate = isValid(parsed) ? format(parsed, 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd');
+    setDate(normalizedDate);
+    const isoDate = format(parse(normalizedDate, 'dd/MM/yyyy', new Date()), 'yyyy-MM-dd');
 
     const payload = {
       type: entryType,
@@ -109,11 +131,9 @@ export default function AddEntryScreen() {
     }
 
     Keyboard.dismiss();
-    if (Platform.OS === 'android') {
-      ToastAndroid.show(editEntry ? 'Movimiento actualizado' : '¡Movimiento guardado!', ToastAndroid.SHORT);
-    }
+    showToast(editEntry ? 'Movimiento actualizado' : 'Movimiento guardado');
     navigation.goBack();
-  }, [canSave, entryType, parsedAmount, selectedCategoryId, selectedSubcategoryId,
+  }, [canSave, normalizedDate, entryType, parsedAmount, selectedCategoryId, selectedSubcategoryId,
     description, date, recurrence, paymentMethod, notes, editEntry]);
 
   return (
@@ -135,7 +155,7 @@ export default function AddEntryScreen() {
             size="sm"
             variant={entryType === 'ingreso' ? 'success' : 'danger'}
             onPress={handleSave}
-            disabled={!canSave}
+            style={!canSave ? { opacity: 0.55 } : undefined}
           />
         </View>
 
@@ -186,6 +206,9 @@ export default function AddEntryScreen() {
             />
             <Text style={[styles.currencySymbol, { color: accentColor + 'AA' }]}>€</Text>
           </View>
+          {showErrors && !amountValid && (
+            <Text style={[styles.errorText, styles.amountError]}>Introduce un importe mayor que 0</Text>
+          )}
 
           {/* Descripcion */}
           <View style={styles.fieldGroup}>
@@ -227,6 +250,9 @@ export default function AddEntryScreen() {
                 </TouchableOpacity>
               ))}
             </View>
+            {showErrors && !categoryValid && (
+              <Text style={styles.errorText}>Elige una categoría</Text>
+            )}
           </View>
 
           {/* Subcategoria */}
@@ -262,12 +288,38 @@ export default function AddEntryScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>Fecha</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, showErrors && !dateValid && { borderColor: COLORS.danger }]}
               value={date}
               onChangeText={setDate}
+              onBlur={() => { if (normalizedDate) setDate(normalizedDate); }}
               placeholder="dd/mm/aaaa"
               placeholderTextColor={COLORS.textMuted}
             />
+            {showErrors && !dateValid && (
+              <Text style={styles.errorText}>Fecha no válida (usa dd/mm/aaaa)</Text>
+            )}
+            <View style={styles.dateChips}>
+              {[
+                { label: 'Hoy', value: format(new Date(), 'dd/MM/yyyy') },
+                { label: 'Ayer', value: format(new Date(Date.now() - 86400000), 'dd/MM/yyyy') },
+              ].map((chip) => {
+                const selected = normalizedDate === chip.value;
+                return (
+                  <TouchableOpacity
+                    key={chip.label}
+                    style={[styles.recurrenceChip, selected && { backgroundColor: accentColor, borderColor: accentColor }]}
+                    onPress={() => setDate(chip.value)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Fecha: ${chip.label}`}
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={[styles.recurrenceText, selected && { color: COLORS.onPrimary, fontWeight: FONTS.weights.semibold }]}>
+                      {chip.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
 
           {/* Metodo de pago */}
@@ -381,6 +433,9 @@ function makeStyles(C: ColorScheme) {
       padding: SPACING.sm + 4, color: C.textPrimary, fontSize: FONTS.sizes.md,
       borderWidth: 1, borderColor: C.border,
     },
+    errorText: { color: C.danger, fontSize: FONTS.sizes.xs, marginTop: SPACING.xs },
+    amountError: { textAlign: 'center', marginTop: 0, marginBottom: SPACING.md },
+    dateChips: { flexDirection: 'row', gap: SPACING.xs, marginTop: SPACING.sm },
     notesInput: { minHeight: 80, textAlignVertical: 'top' },
     categoriesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
     categoryChip: {

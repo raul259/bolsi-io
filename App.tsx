@@ -9,6 +9,7 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { logger } from './src/utils/logger';
 import UpdateToast from './src/components/UpdateToast';
 import { AppAlertHost } from './src/components/AppAlert';
+import { AppToastHost } from './src/components/AppToast';
 import * as Notifications from 'expo-notifications';
 import { requestNotificationPermissions, scheduleExpenseReminder, cancelExpenseReminder, syncVehicleReminders } from './src/utils/notifications';
 import { useVehicleStore } from './src/store/vehicleStore';
@@ -179,6 +180,7 @@ export default function App() {
           <AppNavigator />
           <UpdateToast visible={showUpdateToast} />
           <AppAlertHost />
+          <AppToastHost />
         </SafeAreaProvider>
       </GestureHandlerRootView>
     </ErrorBoundary>
