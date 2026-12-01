@@ -3,3 +3,11 @@ node_modules
 # Despliegue y herramientas locales
 .netlify/
 .hallmark/
+
+# Generados por Expo / builds
+.expo/
+dist/
+
+# Variables de entorno locales
+.env
+.env*.local
