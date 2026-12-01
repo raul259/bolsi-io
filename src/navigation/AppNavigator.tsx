@@ -3,14 +3,15 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format } from 'date-fns';
 import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { ColorScheme, FONTS } from '../constants/theme';
+import { ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, CONTENT_MAX_WIDTH, SIDEBAR_WIDTH } from '../hooks/useBreakpoint';
 import { useExpenseStore } from '../store/expenseStore';
 import { useAccountStore } from '../store/accountStore';
 import { useFirestoreSync } from '../hooks/useFirestoreSync';
@@ -52,15 +53,38 @@ function TabNavigator() {
   const COLORS = useColors();
   const { bottom } = useSafeAreaInsets();
   const styles = useMemo(() => makeStyles(COLORS, bottom), [COLORS, bottom]);
+  const bp = useBreakpoint();
+  const { width: winWidth } = useWindowDimensions();
+  const isPhone = bp === 'phone';
+  const isDesktop = bp === 'desktop';
+  const tabletPad = Math.max(0, (winWidth - (CONTENT_MAX_WIDTH.tablet ?? winWidth)) / 2);
 
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarStyle: styles.tabBar,
-        tabBarActiveTintColor: COLORS.primary,
-        tabBarInactiveTintColor: COLORS.textMuted,
-        tabBarLabelStyle: styles.tabLabel,
+        tabBarPosition: isDesktop ? 'left' : 'bottom',
+        tabBarLabelPosition: isPhone ? undefined : 'beside-icon',
+        tabBarStyle: isDesktop
+          ? styles.sideBar
+          : isPhone
+          ? styles.tabBar
+          : [styles.tabBar, { paddingHorizontal: tabletPad }],
+        tabBarActiveTintColor: isDesktop ? COLORS.textPrimary : COLORS.primary,
+        tabBarInactiveTintColor: isDesktop ? COLORS.textSecondary : COLORS.textMuted,
+        tabBarActiveBackgroundColor: isDesktop ? COLORS.bgCardLight : undefined,
+        tabBarIconStyle: { marginBottom: 0 },
+        tabBarLabelStyle: isPhone ? undefined : styles.tabLabelWide,
+        tabBarItemStyle: isDesktop ? styles.sideItem : styles.tabItem,
+        // En movil y tablet (6 pestañas) el nombre largo no cabe: etiqueta propia y "Limites"
+        tabBarLabel: !isDesktop
+          ? ({ color, children }) => (
+              <Text style={[isPhone ? styles.tabLabel : styles.tabLabelWide, { color }]} numberOfLines={1} allowFontScaling={false}>
+                {route.name === 'Presupuesto' ? 'Límites' : children}
+              </Text>
+            )
+          : undefined,
+        tabBarAllowFontScaling: false,
         tabBarIcon: ({ focused, color, size }) => {
           const icons: Record<string, [string, string]> = {
             Inicio: ['home', 'home-outline'],
@@ -83,7 +107,7 @@ function TabNavigator() {
     >
       <Tab.Screen name="Inicio" component={HomeScreen} />
       <Tab.Screen name="Historial" component={HistoryScreen} />
-      <Tab.Screen name="Graficas" component={ChartsScreen} options={{ tabBarLabel: 'Graficas' }} />
+      <Tab.Screen name="Graficas" component={ChartsScreen} />
       <Tab.Screen name="Presupuesto" component={BudgetScreen} />
       <Tab.Screen name="Vehiculo" component={VehicleScreen} />
       <Tab.Screen name="Cuentas" component={AccountScreen} />
@@ -159,13 +183,27 @@ export default function AppNavigator() {
 function makeStyles(C: ColorScheme, bottomInset: number) {
   return StyleSheet.create({
     tabBar: {
-      backgroundColor: C.bgCard,
+      backgroundColor: C.bg,
       borderTopColor: C.border,
       borderTopWidth: 1,
-      height: 60 + bottomInset,
-      paddingBottom: 8 + bottomInset,
-      paddingTop: 8,
+      height: 64 + bottomInset,
+      paddingBottom: 6 + bottomInset,
+      paddingTop: 6,
     },
-    tabLabel: { fontSize: FONTS.sizes.xs },
+    sideBar: {
+      backgroundColor: C.bg,
+      borderRightColor: C.border,
+      borderRightWidth: 1,
+      width: SIDEBAR_WIDTH,
+      paddingHorizontal: 8,
+    },
+    sideItem: { borderRadius: 8, paddingHorizontal: 8, justifyContent: 'flex-start' },
+    tabItem: { paddingHorizontal: 0 },
+    tabLabelWide: { ...font('medium'), fontSize: 14 },
+    tabLabel: {
+      ...font('medium'),
+      fontSize: 11,
+      includeFontPadding: false,
+    },
   });
 }

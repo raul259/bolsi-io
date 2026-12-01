@@ -22,8 +22,9 @@ import { useNavigation, NavigationProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useHouseholdStore } from '../store/householdStore';
 
-import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { useThemeStore } from '../store/themeStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useExpenseStore } from '../store/expenseStore';
@@ -36,6 +37,10 @@ import { shareText } from '../utils/shareText';
 export default function SettingsScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
+  const bp = useBreakpoint();
+  const contentWidth = useContentWidthStyle();
+  const formWidth = [contentWidth, bp !== 'phone' && { maxWidth: 640 }];
+  const modalBoxStyle = bp === 'phone' ? undefined : { width: '100%' as const, maxWidth: 480, alignSelf: 'center' as const };
   const { isDark, toggleTheme } = useThemeStore();
   const { budgetAlertsEnabled, vehicleRemindersEnabled, expenseReminderEnabled, toggleBudgetAlerts, toggleVehicleReminders, toggleExpenseReminder } = useSettingsStore();
 
@@ -246,7 +251,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
+      <View style={[styles.header, ...formWidth]}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           accessibilityRole="button"
@@ -259,7 +264,7 @@ export default function SettingsScreen() {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: SPACING.md }}>
+      <ScrollView contentContainerStyle={[{ padding: SPACING.md }, ...formWidth]}>
         {/* Stats */}
         <View style={styles.statsCard}>
           <Text style={styles.statsTitle}>Resumen de datos</Text>
@@ -443,7 +448,7 @@ export default function SettingsScreen() {
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.importSheet}>
+          <View style={[styles.importSheet, modalBoxStyle]}>
             <View style={styles.importHeader}>
               <TouchableOpacity
                 onPress={() => { setShowImportModal(false); setImportText(''); setImportPreview(null); }}
@@ -524,6 +529,7 @@ export default function SettingsScreen() {
       {/* Modal Logs de error */}
       <Modal visible={showLogsModal} transparent={false} animationType="slide">
         <SafeAreaView style={styles.container} edges={['top']}>
+         <View style={[{ flex: 1 }, modalBoxStyle]}>
           <View style={styles.header}>
             <TouchableOpacity
               onPress={() => setShowLogsModal(false)}
@@ -557,7 +563,7 @@ export default function SettingsScreen() {
             {errorLogs.length === 0 ? (
               <View style={{ alignItems: 'center', marginTop: 60, gap: SPACING.sm }}>
                 <Ionicons name="checkmark-circle-outline" size={48} color={COLORS.success} />
-                <Text style={{ color: COLORS.textSecondary, fontSize: FONTS.sizes.md }}>Sin errores registrados</Text>
+                <Text style={{ color: COLORS.textSecondary, fontSize: FONTS.sizes.md, ...font('regular') }}>Sin errores registrados</Text>
               </View>
             ) : (
               errorLogs.map((log) => (
@@ -577,16 +583,17 @@ export default function SettingsScreen() {
             )}
             <View style={{ height: 40 }} />
           </ScrollView>
+         </View>
         </SafeAreaView>
       </Modal>
 
       {/* Modal Acerca de */}
       <Modal visible={showAboutModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
-          <View style={styles.modalBox}>
+          <View style={[styles.modalBox, modalBoxStyle]}>
             <View style={styles.modalIconRow}>
               <View style={styles.appIconBox}>
-                <Ionicons name="wallet" size={36} color={COLORS.onPrimary} />
+                <Ionicons name="wallet" size={36} color={COLORS.bg} />
               </View>
             </View>
             <Text style={styles.appName}>Bolsi.io</Text>
@@ -631,18 +638,20 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: SPACING.sm,
       gap: SPACING.sm,
     },
-    title: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy, textAlign: 'center' },
+    title: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.xl, ...font('heavy'), textAlign: 'center' },
     statsCard: {
       backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.xl,
+      borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1,
+      borderColor: C.border,
       padding: SPACING.md,
       marginBottom: SPACING.lg,
     },
-    statsTitle: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginBottom: SPACING.sm },
+    statsTitle: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginBottom: SPACING.sm, ...font('regular') },
     statsRow: { flexDirection: 'row', justifyContent: 'space-around' },
     statItem: { alignItems: 'center', gap: 4 },
-    statValue: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy },
-    statLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    statValue: { color: C.textPrimary, fontSize: FONTS.sizes.xl, ...font('heavy'), fontVariant: ['tabular-nums'] },
+    statLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
     sectionTitle: {
       ...LABEL_TEXT,
       color: C.textSecondary,
@@ -651,7 +660,9 @@ function makeStyles(C: ColorScheme) {
     },
     settingsGroup: {
       backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.lg,
+      borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1,
+      borderColor: C.border,
       overflow: 'hidden',
     },
     settingsItem: {
@@ -662,9 +673,9 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
-    settingsLabel: { color: C.textPrimary, fontSize: FONTS.sizes.md },
-    settingsSubLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 1 },
-    settingsBadge: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginRight: 4 },
+    settingsLabel: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('regular') },
+    settingsSubLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 1, ...font('regular') },
+    settingsBadge: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginRight: 4, ...font('regular') },
     dangerItem: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -673,8 +684,8 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
-    dangerText: { color: C.danger, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.semibold },
-    dangerSubText: { color: C.danger + 'AA', fontSize: FONTS.sizes.xs, marginTop: 1 },
+    dangerText: { color: C.danger, fontSize: FONTS.sizes.md, ...font('semibold') },
+    dangerSubText: { color: C.danger + 'AA', fontSize: FONTS.sizes.xs, marginTop: 1, ...font('regular') },
     importSheet: { flex: 1, backgroundColor: C.bg },
     importHeader: {
       flexDirection: 'row',
@@ -684,8 +695,8 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
-    importTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
-    importConfirmText: { color: C.primary, fontWeight: FONTS.weights.bold, fontSize: FONTS.sizes.md },
+    importTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold') },
+    importConfirmText: { color: C.primary, ...font('bold'), fontSize: FONTS.sizes.md },
     importLabel: {
       ...LABEL_TEXT,
       color: C.textSecondary,
@@ -709,6 +720,7 @@ function makeStyles(C: ColorScheme) {
       fontSize: FONTS.sizes.xs,
       marginTop: SPACING.xs,
       lineHeight: 16,
+      ...font('regular'),
     },
     importInput: {
       backgroundColor: C.bgCard,
@@ -720,6 +732,7 @@ function makeStyles(C: ColorScheme) {
       borderColor: C.border,
       minHeight: 160,
       lineHeight: 20,
+      ...font('regular'),
     },
     importPreviewBox: {
       backgroundColor: C.bgCard,
@@ -731,7 +744,7 @@ function makeStyles(C: ColorScheme) {
       borderColor: C.border,
     },
     importPreviewRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
-    importPreviewText: { fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
+    importPreviewText: { fontSize: FONTS.sizes.sm, ...font('semibold') },
     modalOverlay: {
       flex: 1,
       backgroundColor: C.overlay,
@@ -740,7 +753,9 @@ function makeStyles(C: ColorScheme) {
     },
     modalBox: {
       backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.xl,
+      borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1,
+      borderColor: C.border,
       padding: SPACING.lg,
       alignItems: 'center',
     },
@@ -748,36 +763,38 @@ function makeStyles(C: ColorScheme) {
     appIconBox: {
       width: 72,
       height: 72,
-      borderRadius: BORDER_RADIUS.xl,
-      backgroundColor: C.primary,
+      borderRadius: BORDER_RADIUS.md,
+      backgroundColor: C.textPrimary,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    appName: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy, marginBottom: 2 },
-    appVersion: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginBottom: SPACING.xs },
-    appLastUpdate: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginBottom: SPACING.md, opacity: 0.7 },
-    appDesc: { color: C.textSecondary, fontSize: FONTS.sizes.sm, textAlign: 'center', lineHeight: 20, marginBottom: SPACING.md },
+    appName: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, ...font('heavy'), marginBottom: 2 },
+    appVersion: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginBottom: SPACING.xs, ...font('regular') },
+    appLastUpdate: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginBottom: SPACING.md, opacity: 0.7, ...font('regular') },
+    appDesc: { color: C.textSecondary, fontSize: FONTS.sizes.sm, textAlign: 'center', lineHeight: 20, marginBottom: SPACING.md, ...font('regular') },
     modalStats: { flexDirection: 'row', gap: SPACING.lg, marginBottom: SPACING.lg },
     modalStat: { alignItems: 'center' },
-    modalStatValue: { color: C.primary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
-    modalStatLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    modalStatValue: { color: C.primary, fontSize: FONTS.sizes.xxl, ...font('heavy'), fontVariant: ['tabular-nums'] },
+    modalStatLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
     syncActiveBadge: {
       flexDirection: 'row', alignItems: 'center', gap: 4,
-      backgroundColor: C.success + '22', borderRadius: BORDER_RADIUS.full,
+      backgroundColor: C.success + '22', borderRadius: BORDER_RADIUS.sm,
       paddingHorizontal: SPACING.sm, paddingVertical: 3, marginRight: 4,
     },
     syncDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.success },
-    syncBadgeText: { color: C.success, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.bold },
+    syncBadgeText: { color: C.success, fontSize: FONTS.sizes.xs, ...font('bold') },
     logEntry: {
       backgroundColor: C.bgCard,
       borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1,
+      borderColor: C.border,
       padding: SPACING.sm + 2,
       marginBottom: SPACING.sm,
       borderLeftWidth: 3,
     },
-    logLevel: { fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.bold },
-    logTime: { fontSize: FONTS.sizes.xs, color: C.textMuted },
-    logMessage: { color: C.textPrimary, fontSize: FONTS.sizes.sm, marginTop: 2 },
+    logLevel: { fontSize: FONTS.sizes.xs, ...font('bold') },
+    logTime: { fontSize: FONTS.sizes.xs, color: C.textMuted, ...font('regular') },
+    logMessage: { color: C.textPrimary, fontSize: FONTS.sizes.sm, marginTop: 2, ...font('regular') },
     logStack: { color: C.textMuted, fontSize: FONTS.sizes.xs, fontFamily: 'monospace', marginTop: 4, lineHeight: 14 },
   });
 }

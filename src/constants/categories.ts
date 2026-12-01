@@ -12,7 +12,7 @@ export const CATEGORIES: Category[] = [
     name: 'Alquiler / Hipoteca',
     group: 'vivienda',
     icon: 'home',
-    color: '#6C63FF',
+    color: '#3F3F46',
     subcategories: [
       { id: 'alquiler_mensual', name: 'Alquiler mensual', icon: 'home-outline' },
       { id: 'hipoteca', name: 'Hipoteca', icon: 'business-outline' },
@@ -251,7 +251,7 @@ export const CATEGORIES: Category[] = [
 ];
 
 export const CATEGORY_GROUPS: Record<string, { name: string; icon: string; color: string }> = {
-  vivienda: { name: 'Vivienda', icon: 'home', color: '#6C63FF' },
+  vivienda: { name: 'Vivienda', icon: 'home', color: '#3F3F46' },
   vehiculo: { name: 'Vehiculo', icon: 'car', color: '#EF4444' },
   alimentacion: { name: 'Alimentacion', icon: 'restaurant', color: '#22C55E' },
   ocio: { name: 'Ocio', icon: 'game-controller', color: '#A855F7' },

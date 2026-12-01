@@ -15,6 +15,7 @@ import { requestNotificationPermissions, scheduleExpenseReminder, cancelExpenseR
 import { useVehicleStore } from './src/store/vehicleStore';
 import { whenHydrated } from './src/utils/hydration';
 import { useSettingsStore } from './src/store/settingsStore';
+import { useThemeStore } from './src/store/themeStore';
 import { loadHouseholdCode, initHouseholdAuth } from './src/store/householdStore';
 
 Notifications.setNotificationHandler({
@@ -69,12 +70,15 @@ const originalHandler = (global as any).onunhandledrejection;
 
 export default function App() {
   const [showUpdateToast, setShowUpdateToast] = useState(false);
-  const [fontsLoaded, setFontsLoaded] = useState(Platform.OS !== 'web');
+  const [fontsLoaded, setFontsLoaded] = useState(false);
+  const isDark = useThemeStore((s) => s.isDark);
 
   useEffect(() => {
     logger.info('App started');
     checkIfUpdated();
     loadFonts();
+    // Red de seguridad: la app nunca se queda en blanco esperando fuentes
+    const fontsTimeout = setTimeout(() => setFontsLoaded(true), 4000);
     loadHouseholdCode();
     initHouseholdAuth();
     let unsubs: Array<() => void> = [];
@@ -109,22 +113,37 @@ export default function App() {
 
     return () => {
       unmounted = true;
+      clearTimeout(fontsTimeout);
       unsubs.forEach((u) => u());
     };
   }, []);
 
   async function loadFonts() {
-    if (Platform.OS === 'web') {
-      // Load from static /fonts/ path to avoid hashed URLs that Netlify can't serve
-      await Font.loadAsync({
-        Ionicons: '/fonts/Ionicons.ttf',
-        MaterialCommunityIcons: '/fonts/MaterialCommunityIcons.ttf',
-      });
-    } else {
-      await Font.loadAsync({
-        Ionicons: require('@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf'),
-        MaterialCommunityIcons: require('@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf'),
-      });
+    try {
+      if (Platform.OS === 'web') {
+        // Load from static /fonts/ path to avoid hashed URLs that Netlify can't serve
+        await Font.loadAsync({
+          Ionicons: '/fonts/Ionicons.ttf',
+          MaterialCommunityIcons: '/fonts/MaterialCommunityIcons.ttf',
+          Epilogue_400Regular: '/fonts/Epilogue_400Regular.ttf',
+          Epilogue_500Medium: '/fonts/Epilogue_500Medium.ttf',
+          Epilogue_600SemiBold: '/fonts/Epilogue_600SemiBold.ttf',
+          Epilogue_700Bold: '/fonts/Epilogue_700Bold.ttf',
+          Epilogue_800ExtraBold: '/fonts/Epilogue_800ExtraBold.ttf',
+        });
+      } else {
+        await Font.loadAsync({
+          Ionicons: require('@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf'),
+          MaterialCommunityIcons: require('@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf'),
+          Epilogue_400Regular: require('./assets/fonts/Epilogue_400Regular.ttf'),
+          Epilogue_500Medium: require('./assets/fonts/Epilogue_500Medium.ttf'),
+          Epilogue_600SemiBold: require('./assets/fonts/Epilogue_600SemiBold.ttf'),
+          Epilogue_700Bold: require('./assets/fonts/Epilogue_700Bold.ttf'),
+          Epilogue_800ExtraBold: require('./assets/fonts/Epilogue_800ExtraBold.ttf'),
+        });
+      }
+    } catch (e: any) {
+      logger.error('loadFonts error', e instanceof Error ? e : new Error(String(e)), 'loadFonts');
     }
     setFontsLoaded(true);
   }
@@ -176,7 +195,7 @@ export default function App() {
     <ErrorBoundary>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider>
-          <StatusBar style="light" />
+          <StatusBar style={isDark ? 'light' : 'dark'} />
           <AppNavigator />
           <UpdateToast visible={showUpdateToast} />
           <AppAlertHost />

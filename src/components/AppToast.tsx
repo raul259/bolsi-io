@@ -3,7 +3,7 @@ import { Animated, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, DARK_COLORS } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, DARK_COLORS, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 
 /**
@@ -85,14 +85,17 @@ export function AppToastHost() {
     useToastStore.setState((s) => (s.toast?.id === id ? { toast: null } : s));
   };
 
-  const actionColor = COLORS === DARK_COLORS ? COLORS.primaryLight : COLORS.primary;
+  const actionColor = COLORS.isDark ? '#0F766E' : '#5EEAD4';
+
+  // El toast va invertido: sobre fondo negro (tema claro) el rojo oscuro no contrasta
+  const dangerColor = COLORS.isDark ? COLORS.danger : DARK_COLORS.danger;
 
   const icon =
     toast.type === 'error'
-      ? { name: 'alert-circle' as const, color: COLORS.danger }
+      ? { name: 'alert-circle' as const, color: dangerColor }
       : toast.type === 'info'
-      ? { name: 'information-circle' as const, color: COLORS.info }
-      : { name: 'checkmark-circle' as const, color: COLORS.success };
+      ? { name: 'information-circle' as const, color: COLORS.bg }
+      : { name: 'checkmark-circle' as const, color: COLORS.bg };
 
   return (
     <Animated.View
@@ -120,34 +123,25 @@ function makeStyles(C: ColorScheme) {
     container: {
       position: 'absolute',
       alignSelf: 'center',
-      maxWidth: '90%',
+      maxWidth: 480,
       flexDirection: 'row',
       alignItems: 'center',
       gap: SPACING.sm,
-      backgroundColor: C.bgCard,
-      borderWidth: 1,
-      borderColor: C.border,
-      borderRadius: BORDER_RADIUS.full,
+      backgroundColor: C.textPrimary,
+      borderRadius: BORDER_RADIUS.md,
       paddingVertical: SPACING.sm + 2,
       paddingHorizontal: SPACING.md,
       zIndex: 9999,
-      elevation: 24,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.2,
-      shadowRadius: 8,
     },
     text: {
       flexShrink: 1,
-      color: C.textPrimary,
+      color: C.bg,
       fontSize: FONTS.sizes.md,
-      fontWeight: FONTS.weights.medium,
-      fontFamily: FONTS.regular,
+      ...font('medium'),
     },
     actionText: {
       fontSize: FONTS.sizes.md,
-      fontWeight: FONTS.weights.bold,
-      fontFamily: FONTS.regular,
+      ...font('bold'),
     },
   });
 }

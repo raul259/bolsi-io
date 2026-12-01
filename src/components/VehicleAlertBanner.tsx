@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 import { VehicleAlert } from '../store/vehicleStore';
 
@@ -21,7 +21,7 @@ export default function VehicleAlertBanner({ alerts, vehicleName }: Props) {
 
   return (
     <TouchableOpacity
-      style={[styles.container, { borderColor: color + '44', backgroundColor: color + '12' }]}
+      style={[styles.container, { borderColor: color }]}
       onPress={() => navigation.navigate('Vehiculo')}
     >
       <Ionicons name={urgentCount > 0 ? 'warning' : 'car'} size={22} color={color} />
@@ -44,13 +44,14 @@ function makeStyles(C: ColorScheme) {
     container: {
       flexDirection: 'row',
       alignItems: 'center',
-      borderRadius: BORDER_RADIUS.lg,
+      borderRadius: BORDER_RADIUS.md,
       borderWidth: 1,
+      backgroundColor: C.bgCard,
       padding: SPACING.sm + 4,
       gap: SPACING.sm,
       marginBottom: SPACING.md,
     },
-    title: { fontSize: FONTS.sizes.sm, fontWeight: '700' },
-    subtitle: { color: C.textSecondary, fontSize: FONTS.sizes.xs, marginTop: 2 },
+    title: { fontSize: FONTS.sizes.sm, ...font('bold') },
+    subtitle: { color: C.textSecondary, fontSize: FONTS.sizes.xs, ...font('regular'), marginTop: 2 },
   });
 }

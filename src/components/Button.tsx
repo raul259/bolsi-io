@@ -8,7 +8,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 
 /** Boton unico de la app. */
@@ -88,19 +88,19 @@ const makeStyles = (C: ColorScheme) =>
       alignItems: 'center',
       justifyContent: 'center',
       gap: SPACING.sm,
-      borderRadius: BORDER_RADIUS.full,
+      borderRadius: BORDER_RADIUS.md,
     },
-    md: { minHeight: 48, paddingHorizontal: SPACING.lg },
-    sm: { minHeight: 36, paddingHorizontal: SPACING.md },
+    md: { minHeight: 44, paddingHorizontal: SPACING.lg },
+    sm: { minHeight: 34, paddingHorizontal: SPACING.md },
     primary: { backgroundColor: C.primary },
     danger: { backgroundColor: C.danger },
     success: { backgroundColor: C.success },
     secondary: {
-      backgroundColor: C.bgCardLight,
+      backgroundColor: C.bg,
       borderWidth: 1,
       borderColor: C.border,
     },
     fullWidth: { alignSelf: 'stretch' },
     disabled: { opacity: 0.4 },
-    text: { fontWeight: FONTS.weights.bold },
+    text: { ...font('semibold') },
   });

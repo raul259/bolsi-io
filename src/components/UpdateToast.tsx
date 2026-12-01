@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Text, View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ColorScheme, FONTS, BORDER_RADIUS } from '../constants/theme';
+import { ColorScheme, FONTS, BORDER_RADIUS, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 
 interface Props {
@@ -56,25 +56,24 @@ function makeStyles(C: ColorScheme) {
     container: {
       position: 'absolute',
       top: 56,
-      left: 16,
-      right: 16,
+      left: 0,
+      right: 0,
+      paddingHorizontal: 16,
+      alignItems: 'center',
       zIndex: 9999,
     },
     toast: {
+      width: '100%',
+      maxWidth: 448,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
       backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.lg,
+      borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: 16,
       paddingVertical: 12,
       borderWidth: 1,
       borderColor: C.border,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
-      shadowRadius: 8,
-      elevation: 8,
     },
     iconWrap: {
       width: 32,
@@ -86,11 +85,12 @@ function makeStyles(C: ColorScheme) {
     },
     title: {
       color: C.textPrimary,
-      fontWeight: FONTS.weights.bold,
+      ...font('bold'),
       fontSize: FONTS.sizes.sm,
     },
     subtitle: {
       color: C.textSecondary,
+      ...font('regular'),
       fontSize: FONTS.sizes.xs,
       marginTop: 1,
     },

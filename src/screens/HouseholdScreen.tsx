@@ -11,8 +11,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
-import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { useHouseholdStore } from '../store/householdStore';
 import { useExpenseStore } from '../store/expenseStore';
 import { useBudgetStore } from '../store/budgetStore';
@@ -21,7 +22,7 @@ import { useAccountStore } from '../store/accountStore';
 import { logger } from '../utils/logger';
 
 // Colores de avatar por miembro: son identificativos, no dependen del tema
-const AVATAR_PALETTE = ['#6C63FF', '#F59E0B', '#22C55E', '#06B6D4', '#EF4444', '#8B5CF6', '#EC4899'];
+const AVATAR_PALETTE = ['#0F766E', '#B45309', '#3F3F46', '#1D4ED8', '#B91C1C', '#7C2D12', '#15803D'];
 
 function avatarColorFor(uid: string): string {
   let hash = 0;
@@ -32,6 +33,9 @@ function avatarColorFor(uid: string): string {
 export default function HouseholdScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
+  const bp = useBreakpoint();
+  const contentWidth = useContentWidthStyle();
+  const formWidth = [contentWidth, bp !== 'phone' && { maxWidth: 640 }];
   const navigation = useNavigation();
 
   const { householdCode, deviceName, members, setDeviceName, createHousehold, joinHousehold, leaveHousehold } =
@@ -142,7 +146,7 @@ export default function HouseholdScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
+      <View style={[styles.header, ...formWidth]}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           accessibilityRole="button"
@@ -156,7 +160,7 @@ export default function HouseholdScreen() {
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ padding: SPACING.md }}>
+        <ScrollView contentContainerStyle={[{ padding: SPACING.md }, ...formWidth]}>
 
           {/* Nombre del dispositivo */}
           <Text style={styles.sectionTitle}>Tu dispositivo</Text>
@@ -237,9 +241,9 @@ export default function HouseholdScreen() {
                 <Ionicons name="information-circle-outline" size={20} color={COLORS.info} />
                 <Text style={styles.infoText}>
                   Tu pareja debe ir a{' '}
-                  <Text style={{ fontWeight: FONTS.weights.bold }}>Ajustes → Hogar compartido → Unirse</Text>
+                  <Text style={font('bold')}>Ajustes → Hogar compartido → Unirse</Text>
                   {' '}e introducir el codigo{' '}
-                  <Text style={{ fontWeight: FONTS.weights.bold, color: COLORS.primary }}>{householdCode}</Text>
+                  <Text style={{ ...font('bold'), color: COLORS.primary }}>{householdCode}</Text>
                 </Text>
               </View>
               <Button
@@ -260,8 +264,8 @@ export default function HouseholdScreen() {
           ) : (
             <React.Fragment key="household-empty">
               <View style={styles.emptyHero}>
-                <View style={[styles.emptyHeroIcon, { backgroundColor: COLORS.primary }]}>
-                  <Ionicons name="home-outline" size={34} color={COLORS.onPrimary} />
+                <View style={[styles.emptyHeroIcon, { backgroundColor: COLORS.bgCardLight }]}>
+                  <Ionicons name="home-outline" size={34} color={COLORS.textPrimary} />
                 </View>
                 <Text style={styles.emptyHeroTitle}>Comparte tus gastos</Text>
                 <Text style={styles.emptyHeroDesc}>
@@ -362,69 +366,70 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row', alignItems: 'center',
       paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, gap: SPACING.sm,
     },
-    title: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy, textAlign: 'center' },
+    title: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.xl, ...font('heavy'), textAlign: 'center' },
     sectionTitle: {
       ...LABEL_TEXT, color: C.textSecondary,
       marginBottom: SPACING.xs, marginTop: SPACING.md,
     },
     card: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl,
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1, borderColor: C.border,
       padding: SPACING.md, marginBottom: SPACING.sm,
     },
     fieldLabel: {
       color: C.textSecondary, fontSize: FONTS.sizes.sm,
-      fontWeight: FONTS.weights.semibold, marginBottom: SPACING.xs,
+      ...font('semibold'), marginBottom: SPACING.xs,
     },
     nameRow: { flexDirection: 'row', gap: SPACING.sm, alignItems: 'center' },
     nameInput: {
-      flex: 1, backgroundColor: C.bgCardLight, borderRadius: BORDER_RADIUS.md,
-      padding: SPACING.sm + 2, color: C.textPrimary, fontSize: FONTS.sizes.md,
+      flex: 1, backgroundColor: C.bgInput, borderRadius: BORDER_RADIUS.md,
+      padding: SPACING.sm + 2, color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('regular'),
       borderWidth: 1, borderColor: C.border,
     },
     activeCard: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl,
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
       padding: SPACING.md, marginBottom: SPACING.sm,
-      borderWidth: 1, borderColor: C.primary + '33',
+      borderWidth: 1, borderColor: C.border,
     },
     activeTopRow: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
       marginBottom: SPACING.sm,
     },
-    activeLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.semibold },
+    activeLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('semibold') },
     codeChip: {
-      backgroundColor: C.primary, borderRadius: BORDER_RADIUS.lg, paddingVertical: SPACING.md,
+      backgroundColor: C.primary, borderRadius: BORDER_RADIUS.md, paddingVertical: SPACING.md,
       alignItems: 'center', marginBottom: SPACING.md,
     },
     activeCode: {
       color: C.onPrimary, fontSize: FONTS.sizes.xxxl,
-      fontWeight: FONTS.weights.heavy, letterSpacing: 6,
+      ...font('heavy'), fontVariant: ['tabular-nums'], letterSpacing: 6,
     },
     codeChipHint: {
       flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: SPACING.xs, opacity: 0.85,
     },
-    codeChipHintText: { color: C.onPrimary, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.semibold },
+    codeChipHintText: { color: C.onPrimary, fontSize: FONTS.sizes.xs, ...font('semibold') },
     syncBadge: {
       flexDirection: 'row', alignItems: 'center', gap: 4,
-      backgroundColor: C.success + '22', borderRadius: BORDER_RADIUS.full,
+      backgroundColor: C.success + '22', borderRadius: BORDER_RADIUS.sm,
       paddingHorizontal: SPACING.sm, paddingVertical: 4,
     },
     syncDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.success },
-    syncText: { color: C.success, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.bold },
+    syncText: { color: C.success, fontSize: FONTS.sizes.xs, ...font('bold') },
     membersBox: {
-      backgroundColor: C.bgCardLight, borderRadius: BORDER_RADIUS.md,
-      padding: SPACING.sm, marginBottom: SPACING.sm, gap: SPACING.sm,
+      borderTopWidth: 1, borderTopColor: C.border,
+      paddingTop: SPACING.sm, marginBottom: SPACING.sm, gap: SPACING.sm,
     },
-    membersTitle: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginBottom: 4 },
+    membersTitle: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular'), marginBottom: 4 },
     memberRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
     avatar: {
       width: 28, height: 28, borderRadius: 14,
       alignItems: 'center', justifyContent: 'center',
     },
-    avatarText: { color: C.onPrimary, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.heavy },
-    memberName: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm },
+    avatarText: { color: '#FFFFFF', fontSize: FONTS.sizes.xs, ...font('heavy') },
+    memberName: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
     meTag: {
-      color: C.primary, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.bold,
-      backgroundColor: C.primary + '22', borderRadius: BORDER_RADIUS.full,
+      color: C.primary, fontSize: FONTS.sizes.xs, ...font('bold'),
+      backgroundColor: C.primary + '22', borderRadius: BORDER_RADIUS.sm,
       paddingHorizontal: 6, paddingVertical: 1,
     },
     leaveBtn: {
@@ -432,47 +437,49 @@ function makeStyles(C: ColorScheme) {
       gap: SPACING.xs, borderWidth: 1, borderColor: C.danger + '44',
       borderRadius: BORDER_RADIUS.md, padding: SPACING.sm,
     },
-    leaveText: { color: C.danger, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
+    leaveText: { color: C.danger, fontSize: FONTS.sizes.sm, ...font('semibold') },
     emptyHero: { alignItems: 'center', paddingVertical: SPACING.lg, paddingHorizontal: SPACING.md },
     emptyHeroIcon: {
       width: 72, height: 72, borderRadius: 36,
       alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md,
     },
-    emptyHeroTitle: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy, marginBottom: SPACING.xs },
+    emptyHeroTitle: { color: C.textPrimary, fontSize: FONTS.sizes.xl, ...font('heavy'), marginBottom: SPACING.xs },
     emptyHeroDesc: {
-      color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center',
+      color: C.textMuted, fontSize: FONTS.sizes.sm, ...font('regular'), textAlign: 'center',
       lineHeight: 20, maxWidth: 280,
     },
     infoCard: {
       flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm,
-      backgroundColor: C.info + '12', borderRadius: BORDER_RADIUS.lg,
-      borderWidth: 1, borderColor: C.info + '33', padding: SPACING.sm + 4,
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1, borderColor: C.border, padding: SPACING.sm + 4,
     },
-    infoText: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm, lineHeight: 20 },
+    infoText: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular'), lineHeight: 20 },
     optionsBox: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl, overflow: 'hidden',
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md, overflow: 'hidden',
+      borderWidth: 1, borderColor: C.border,
     },
     optionCard: {
       flexDirection: 'row', alignItems: 'center',
       padding: SPACING.md, gap: SPACING.sm,
     },
     optionIcon: {
-      width: 52, height: 52, borderRadius: BORDER_RADIUS.lg,
+      width: 52, height: 52, borderRadius: BORDER_RADIUS.md,
       alignItems: 'center', justifyContent: 'center',
     },
-    optionTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold, marginBottom: 2 },
-    optionDesc: { color: C.textMuted, fontSize: FONTS.sizes.xs, lineHeight: 16 },
-    divider: { height: 1, backgroundColor: C.border, marginHorizontal: SPACING.md },
+    optionTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('bold'), marginBottom: 2 },
+    optionDesc: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular'), lineHeight: 16 },
+    divider: { height: 1, backgroundColor: C.border },
     backLink: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: SPACING.md },
-    backLinkText: { color: C.primary, fontSize: FONTS.sizes.sm },
+    backLinkText: { color: C.primary, fontSize: FONTS.sizes.sm, ...font('regular') },
     codeInput: {
-      backgroundColor: C.bgCardLight, borderRadius: BORDER_RADIUS.md,
-      padding: SPACING.md, color: C.primary, fontSize: FONTS.sizes.xxxl, fontWeight: FONTS.weights.heavy,
+      backgroundColor: C.bgInput, borderRadius: BORDER_RADIUS.md,
+      padding: SPACING.md, color: C.primary, fontSize: FONTS.sizes.xxxl, ...font('heavy'),
+      fontVariant: ['tabular-nums'],
       borderWidth: 1, borderColor: C.border, textAlign: 'center',
       letterSpacing: 8, marginBottom: SPACING.md,
     },
     loadingRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, justifyContent: 'center', marginTop: SPACING.md },
-    loadingText: { color: C.textMuted, fontSize: FONTS.sizes.sm },
+    loadingText: { color: C.textMuted, fontSize: FONTS.sizes.sm, ...font('regular') },
     shareBtn: { marginTop: SPACING.sm },
   });
 }

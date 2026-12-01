@@ -7,14 +7,16 @@ import {
   TextInput,
   StyleSheet,
   Modal,
+  LayoutChangeEvent,
 } from 'react-native';
 import { appAlert } from '../components/AppAlert';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 
-import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { useBudgetStore } from '../store/budgetStore';
 import { useExpenseStore } from '../store/expenseStore';
 import { CATEGORIES, getCategoryById } from '../constants/categories';
@@ -27,6 +29,16 @@ export default function BudgetScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
   const insets = useSafeAreaInsets();
+  const bp = useBreakpoint();
+  const contentWidth = useContentWidthStyle();
+  const cols = bp === 'desktop' ? 3 : bp === 'tablet' ? 2 : 1;
+  const [gridWidth, setGridWidth] = useState(0);
+  const onGridLayout = (e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    setGridWidth((prev) => (prev === w ? prev : w));
+  };
+  const cardWidth = cols > 1 && gridWidth > 0 ? Math.floor((gridWidth - SPACING.md * (cols - 1)) / cols) : undefined;
+  const modalBoxStyle = bp === 'phone' ? undefined : { maxWidth: 480 };
 
   const currentMonth = format(new Date(), 'yyyy-MM');
   const { budgets, addBudget, deleteBudget, getBudgetUsage } = useBudgetStore();
@@ -68,7 +80,7 @@ export default function BudgetScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
+      <View style={[styles.header, contentWidth]}>
         <Text style={styles.title}>Presupuesto</Text>
         <TouchableOpacity
           onPress={() => setShowAddModal(true)}
@@ -80,7 +92,7 @@ export default function BudgetScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: SPACING.md }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[{ padding: SPACING.md }, contentWidth]}>
         {/* Resumen global */}
         <View style={styles.globalCard}>
           <Text style={styles.globalLabel}>Presupuesto total del mes</Text>
@@ -124,13 +136,20 @@ export default function BudgetScreen() {
             />
           </View>
         ) : (
-          monthBudgets.map((budget) => {
+          <View
+            onLayout={onGridLayout}
+            style={cols > 1 ? { flexDirection: 'row', flexWrap: 'wrap', columnGap: SPACING.md } : undefined}
+          >
+          {monthBudgets.map((budget) => {
             const category = getCategoryById(budget.categoryId);
             if (!category) return null;
             const spent = summary.byCategory[budget.categoryId] ?? 0;
             const usage = getBudgetUsage(budget.categoryId, currentMonth, spent);
             return usage ? (
-              <View key={budget.id} style={{ marginBottom: SPACING.sm }}>
+              <View
+                key={budget.id}
+                style={[{ marginBottom: SPACING.sm }, cols > 1 && { width: cardWidth ?? '100%' }]}
+              >
                 <BudgetProgress category={category} usage={usage} />
                 <TouchableOpacity
                   style={styles.deleteBudgetBtn}
@@ -149,7 +168,8 @@ export default function BudgetScreen() {
                 </TouchableOpacity>
               </View>
             ) : null;
-          })
+          })}
+          </View>
         )}
 
         {/* Categorias sin presupuesto con gasto */}
@@ -177,13 +197,14 @@ export default function BudgetScreen() {
             );
           })}
 
-        <View style={{ height: 80 }} />
+        <View style={{ height: 88 }} />
       </ScrollView>
       {!showAddModal && <FloatingAddButton />}
 
       {/* Modal añadir presupuesto */}
       <Modal visible={showAddModal} transparent animationType="slide" presentationStyle="pageSheet">
         <View style={[styles.modalSheet, { paddingTop: insets.top }]}>
+         <View style={[{ flex: 1, width: '100%', alignSelf: 'center' }, modalBoxStyle]}>
           <View style={styles.modalHeader}>
             <TouchableOpacity
               onPress={() => { setShowAddModal(false); setSelectedCategoryId(''); setBudgetAmount(''); setAlertPercent('80'); setErrors({}); }}
@@ -195,7 +216,7 @@ export default function BudgetScreen() {
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Nuevo Presupuesto</Text>
             <TouchableOpacity onPress={handleAddBudget}>
-              <Text style={{ color: COLORS.primary, fontWeight: FONTS.weights.bold, fontSize: FONTS.sizes.md }}>
+              <Text style={{ color: COLORS.primary, ...font('bold'), fontSize: FONTS.sizes.md }}>
                 Guardar
               </Text>
             </TouchableOpacity>
@@ -212,8 +233,8 @@ export default function BudgetScreen() {
                     style={[
                       styles.catChip,
                       selectedCategoryId === cat.id && {
-                        backgroundColor: cat.color + '30',
-                        borderColor: cat.color,
+                        backgroundColor: COLORS.textPrimary,
+                        borderColor: COLORS.textPrimary,
                       },
                     ]}
                     onPress={() => { setSelectedCategoryId(cat.id); setErrors((e) => ({ ...e, category: undefined })); }}
@@ -221,9 +242,9 @@ export default function BudgetScreen() {
                     <Ionicons
                       name={cat.icon as any}
                       size={14}
-                      color={selectedCategoryId === cat.id ? cat.color : COLORS.textMuted}
+                      color={selectedCategoryId === cat.id ? COLORS.bg : COLORS.textMuted}
                     />
-                    <Text style={[styles.catChipText, selectedCategoryId === cat.id && { color: cat.color }]}>
+                    <Text style={[styles.catChipText, selectedCategoryId === cat.id && { color: COLORS.bg }]}>
                       {cat.name}
                     </Text>
                   </TouchableOpacity>
@@ -259,6 +280,7 @@ export default function BudgetScreen() {
               ))}
             </View>
           </ScrollView>
+         </View>
         </View>
       </Modal>
     </SafeAreaView>
@@ -275,47 +297,48 @@ function makeStyles(C: ColorScheme) {
       paddingHorizontal: SPACING.md,
       paddingVertical: SPACING.sm,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, ...font('heavy') },
     globalCard: {
       backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.xl,
+      borderWidth: 1,
+      borderColor: C.border,
+      borderRadius: BORDER_RADIUS.md,
       padding: SPACING.md,
       marginBottom: SPACING.md,
     },
-    globalLabel: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginBottom: 4 },
+    globalLabel: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginBottom: 4, ...font('regular') },
     globalRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: SPACING.sm },
-    globalSpent: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
-    globalOf: { color: C.textMuted, fontSize: FONTS.sizes.md },
-    globalBudget: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.semibold },
+    globalSpent: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, ...font('bold'), fontVariant: ['tabular-nums'] },
+    globalOf: { color: C.textMuted, fontSize: FONTS.sizes.md, ...font('regular') },
+    globalBudget: { color: C.textSecondary, fontSize: FONTS.sizes.lg, ...font('semibold'), fontVariant: ['tabular-nums'] },
     globalBarWrapper: { height: 8, backgroundColor: C.bgCardLight, borderRadius: 4, overflow: 'hidden', marginBottom: 6 },
     globalBar: { height: 8, borderRadius: 4 },
-    globalPercent: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    globalPercent: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
     emptyBox: { alignItems: 'center', paddingVertical: SPACING.xxl, gap: SPACING.sm },
-    emptyTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
-    emptySubtext: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center' },
+    emptyTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold') },
+    emptySubtext: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', ...font('regular') },
     deleteBudgetBtn: { alignSelf: 'flex-end', marginTop: 4 },
-    deleteBudgetText: { color: C.danger, fontSize: FONTS.sizes.xs },
+    deleteBudgetText: { color: C.danger, fontSize: FONTS.sizes.xs, ...font('regular') },
     noBudgetItem: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.md,
-      padding: SPACING.sm,
-      marginBottom: SPACING.xs,
+      paddingVertical: SPACING.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: C.border,
       gap: SPACING.sm,
     },
     catDot: { width: 10, height: 10, borderRadius: 5 },
-    catName: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    catAmount: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
+    catName: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
+    catAmount: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('bold'), fontVariant: ['tabular-nums'] },
     setBudgetBtn: {
-      backgroundColor: C.primary + '22',
-      borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent',
+      borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.sm,
       paddingVertical: 4,
       borderWidth: 1,
-      borderColor: C.primary + '44',
+      borderColor: C.primary,
     },
-    setBudgetText: { color: C.primary, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.semibold },
+    setBudgetText: { color: C.primary, fontSize: FONTS.sizes.xs, ...font('semibold') },
     modalSheet: { flex: 1, backgroundColor: C.bg },
     modalHeader: {
       flexDirection: 'row',
@@ -325,7 +348,7 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
-    modalTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
+    modalTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold') },
     fieldLabel: {
       ...LABEL_TEXT,
       color: C.textSecondary,
@@ -337,6 +360,7 @@ function makeStyles(C: ColorScheme) {
       padding: SPACING.sm + 4,
       color: C.textPrimary,
       fontSize: FONTS.sizes.md,
+      ...font('regular'),
       borderWidth: 1,
       borderColor: C.border,
     },
@@ -344,26 +368,26 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent',
+      borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.sm,
       paddingVertical: 4,
       borderWidth: 1,
       borderColor: C.border,
     },
-    catChipText: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    catChipText: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
     pctChip: {
       flex: 1,
       alignItems: 'center',
-      backgroundColor: C.bgCard,
+      backgroundColor: 'transparent',
       borderRadius: BORDER_RADIUS.md,
       paddingVertical: SPACING.xs + 2,
       borderWidth: 1,
       borderColor: C.border,
     },
-    pctChipActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
-    pctText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    pctTextActive: { color: C.primary, fontWeight: FONTS.weights.bold },
-    errorText: { color: C.danger, fontSize: FONTS.sizes.xs, marginBottom: SPACING.xs },
+    pctChipActive: { backgroundColor: C.textPrimary, borderColor: C.textPrimary },
+    pctText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
+    pctTextActive: { color: C.bg, ...font('bold') },
+    errorText: { color: C.danger, fontSize: FONTS.sizes.xs, marginBottom: SPACING.xs, ...font('regular') },
   });
 }

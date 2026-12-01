@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Modal, View, Text, StyleSheet, Pressable } from 'react-native';
 import { create } from 'zustand';
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 import Button from './Button';
 
@@ -114,7 +114,7 @@ function makeStyles(C: ColorScheme) {
     },
     box: {
       backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.xl,
+      borderRadius: BORDER_RADIUS.md,
       borderWidth: 1,
       borderColor: C.border,
       padding: SPACING.lg,
@@ -125,27 +125,27 @@ function makeStyles(C: ColorScheme) {
     title: {
       color: C.textPrimary,
       fontSize: FONTS.sizes.xl,
-      fontWeight: FONTS.weights.bold,
-      fontFamily: FONTS.bold,
+      ...font('bold'),
       marginBottom: SPACING.sm,
     },
     message: {
       color: C.textSecondary,
       fontSize: FONTS.sizes.md,
-      fontFamily: FONTS.regular,
+      ...font('regular'),
       lineHeight: 22,
     },
     highlightBox: {
       backgroundColor: C.bgCardLight,
-      borderRadius: BORDER_RADIUS.lg,
+      borderRadius: BORDER_RADIUS.md,
       paddingVertical: SPACING.md,
       marginVertical: SPACING.sm,
       alignItems: 'center',
     },
     highlight: {
-      color: C.primaryLight,
+      color: C.textPrimary,
       fontSize: FONTS.sizes.xxxl,
-      fontWeight: FONTS.weights.heavy,
+      ...font('bold'),
+      fontVariant: ['tabular-nums'],
       letterSpacing: 6,
     },
     buttons: {

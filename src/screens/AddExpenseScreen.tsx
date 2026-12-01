@@ -15,10 +15,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { format, parse, isValid, subDays } from 'date-fns';
 
-import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '../constants/theme';
 import Button from '../components/Button';
 import { showToast } from '../components/AppToast';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { CATEGORIES } from '../constants/categories';
 import { useExpenseStore } from '../store/expenseStore';
 import { useVehicleStore } from '../store/vehicleStore';
@@ -57,6 +58,9 @@ function parseValidDate(text: string): Date | null {
 export default function AddExpenseScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
+  const bp = useBreakpoint();
+  const contentWidth = useContentWidthStyle();
+  const formWidth = [contentWidth, bp !== 'phone' && { maxWidth: 640 }];
 
   const navigation = useNavigation();
   const { addExpense } = useExpenseStore();
@@ -143,7 +147,7 @@ export default function AddExpenseScreen() {
     >
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, ...formWidth]}>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             accessibilityRole="button"
@@ -156,7 +160,7 @@ export default function AddExpenseScreen() {
           <Button title="Guardar" size="sm" onPress={handleSave} style={!canSave ? { opacity: 0.55 } : undefined} />
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={formWidth}>
           {/* Importe */}
           <View style={styles.amountBox}>
             <TextInput
@@ -203,8 +207,8 @@ export default function AddExpenseScreen() {
                   style={[
                     styles.categoryChip,
                     selectedCategory?.id === cat.id && {
-                      backgroundColor: cat.color,
-                      borderColor: cat.color,
+                      backgroundColor: COLORS.textPrimary,
+                      borderColor: COLORS.textPrimary,
                     },
                   ]}
                   onPress={() => {
@@ -218,12 +222,12 @@ export default function AddExpenseScreen() {
                   <Ionicons
                     name={cat.icon as any}
                     size={16}
-                    color={selectedCategory?.id === cat.id ? COLORS.onPrimary : COLORS.textSecondary}
+                    color={selectedCategory?.id === cat.id ? COLORS.bg : COLORS.textSecondary}
                   />
                   <Text
                     style={[
                       styles.categoryChipText,
-                      selectedCategory?.id === cat.id && { color: COLORS.onPrimary },
+                      selectedCategory?.id === cat.id && { color: COLORS.bg },
                     ]}
                   >
                     {cat.name}
@@ -241,7 +245,7 @@ export default function AddExpenseScreen() {
             <View style={styles.duplicateWarning}>
               <Ionicons name="warning-outline" size={16} color={COLORS.warning} />
               <Text style={styles.duplicateWarningText}>
-                Ya tienes gastos en <Text style={{ fontWeight: FONTS.weights.bold }}>{selectedCategory.name}</Text> este mes. ¿Deseas añadir uno adicional?
+                Ya tienes gastos en <Text style={{ ...font('bold') }}>{selectedCategory.name}</Text> este mes. ¿Deseas añadir uno adicional?
               </Text>
             </View>
           )}
@@ -257,8 +261,8 @@ export default function AddExpenseScreen() {
                     style={[
                       styles.subCatChip,
                       selectedSubcategory === sub.id && {
-                        backgroundColor: selectedCategory.color + '33',
-                        borderColor: selectedCategory.color,
+                        backgroundColor: COLORS.textPrimary,
+                        borderColor: COLORS.textPrimary,
                       },
                     ]}
                     onPress={() => setSelectedSubcategory(sub.id)}
@@ -266,7 +270,7 @@ export default function AddExpenseScreen() {
                     <Text
                       style={[
                         styles.subCatText,
-                        selectedSubcategory === sub.id && { color: selectedCategory.color },
+                        selectedSubcategory === sub.id && { color: COLORS.bg },
                       ]}
                     >
                       {sub.name}
@@ -348,7 +352,7 @@ export default function AddExpenseScreen() {
                     accessibilityLabel={chip.label}
                     accessibilityState={{ selected: active }}
                   >
-                    <Text style={[styles.recurrenceText, active && { color: COLORS.onPrimary, fontWeight: FONTS.weights.semibold }]}>
+                    <Text style={[styles.recurrenceText, active && { color: COLORS.bg, ...font('semibold') }]}>
                       {chip.label}
                     </Text>
                   </TouchableOpacity>
@@ -416,18 +420,20 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold') },
     amountBox: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       paddingVertical: SPACING.xl,
     },
-    currencySymbol: { color: C.textSecondary, fontSize: CURRENCY_SIZE, fontWeight: '300', marginLeft: 8 },
+    currencySymbol: { color: C.textSecondary, fontSize: CURRENCY_SIZE, ...font('regular'), marginLeft: 8 },
     amountInput: {
       color: C.textPrimary,
       fontSize: AMOUNT_SIZE,
-      fontWeight: FONTS.weights.heavy,
+      ...font('bold'),
+      fontVariant: ['tabular-nums'],
+      letterSpacing: -1,
       minWidth: 120,
       textAlign: 'center',
     },
@@ -437,13 +443,14 @@ function makeStyles(C: ColorScheme) {
       color: C.textSecondary,
       marginBottom: SPACING.xs,
     },
-    sublabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginBottom: 4 },
+    sublabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginBottom: 4, ...font('regular') },
     input: {
       backgroundColor: C.bgCard,
       borderRadius: BORDER_RADIUS.md,
       padding: SPACING.sm + 4,
       color: C.textPrimary,
       fontSize: FONTS.sizes.md,
+      ...font('regular'),
       borderWidth: 1,
       borderColor: C.border,
     },
@@ -453,38 +460,38 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent',
+      borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.sm + 4,
       paddingVertical: SPACING.xs + 2,
       borderWidth: 1,
       borderColor: C.border,
     },
-    categoryChipText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
+    categoryChipText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
     subCatsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
     subCatChip: {
-      backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent',
+      borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.sm + 4,
       paddingVertical: SPACING.xs + 2,
       borderWidth: 1,
       borderColor: C.border,
     },
-    subCatText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
+    subCatText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
     recurrenceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
     recurrenceChip: {
-      backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent',
+      borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.sm + 4,
       paddingVertical: SPACING.xs + 2,
       borderWidth: 1,
       borderColor: C.border,
     },
-    recurrenceChipActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
-    dateChipActive: { backgroundColor: C.primary, borderColor: C.primary },
-    errorText: { color: C.danger, fontSize: FONTS.sizes.xs },
-    recurrenceText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    recurrenceTextActive: { color: C.primary, fontWeight: FONTS.weights.semibold },
+    recurrenceChipActive: { backgroundColor: C.textPrimary, borderColor: C.textPrimary },
+    dateChipActive: { backgroundColor: C.textPrimary, borderColor: C.textPrimary },
+    errorText: { color: C.danger, fontSize: FONTS.sizes.xs, ...font('regular') },
+    recurrenceText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
+    recurrenceTextActive: { color: C.bg, ...font('semibold') },
     row: { flexDirection: 'row' },
     duplicateWarning: {
       flexDirection: 'row',
@@ -502,6 +509,7 @@ function makeStyles(C: ColorScheme) {
       flex: 1,
       color: C.textSecondary,
       fontSize: FONTS.sizes.xs,
+      ...font('regular'),
       lineHeight: 18,
     },
   });

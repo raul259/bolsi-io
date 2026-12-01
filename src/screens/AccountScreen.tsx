@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  Dimensions,
+  Dimensions, LayoutChangeEvent,
 } from 'react-native';
 import { showToast, showUndoToast } from '../components/AppToast';
 import { shareText } from '../utils/shareText';
@@ -12,8 +12,9 @@ import { BarChart } from 'react-native-gifted-charts';
 import { format, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import Button from '../components/Button';
 import { useAccountStore } from '../store/accountStore';
 import { getCategoryById } from '../constants/categories';
@@ -62,6 +63,16 @@ export default function AccountScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
   const navigation = useNavigation<any>();
+  const bp = useBreakpoint();
+  const isDesktop = bp === 'desktop';
+  const contentWidth = useContentWidthStyle();
+  const listWidthStyle = [contentWidth, isDesktop && { maxWidth: 760 }];
+  const [chartCardWidth, setChartCardWidth] = useState<number | null>(null);
+  const onChartLayout = (e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    setChartCardWidth((prev) => (prev === w ? prev : w));
+  };
+  const chartWidth = chartCardWidth != null ? chartCardWidth - SPACING.md * 2 : SCREEN_WIDTH - SPACING.md * 4;
 
   const [period, setPeriod] = useState<Period>('mes');
   const { entries, deleteEntry, restoreEntry, getMonthSummary, getBalanceEvolution, getEntriesByMonth } = useAccountStore();
@@ -146,10 +157,91 @@ export default function AccountScreen() {
   const balanceColor = summary.balance >= 0 ? COLORS.success : COLORS.danger;
   const balanceSign = summary.balance >= 0 ? '+' : '';
 
+  const balanceEl = (
+    <View style={[styles.balanceCard, isDesktop && styles.balanceCardDesktop]}>
+      <Text style={styles.balanceLabel}>{capitalize(format(new Date(), "MMMM yyyy", { locale: es }))}</Text>
+      <Text style={[styles.balanceAmount, { color: balanceColor }]}>
+        {balanceSign}{formatCurrency(summary.balance)}
+      </Text>
+      <View style={styles.balanceRow}>
+        <View style={styles.balanceItem}>
+          <View style={[styles.balanceDot, { backgroundColor: COLORS.success }]} />
+          <Text style={styles.balanceItemLabel}>Ingresos</Text>
+          <Text style={[styles.balanceItemAmount, { color: COLORS.success }]}>
+            +{formatCurrency(summary.totalIngresos)}
+          </Text>
+        </View>
+        <View style={styles.balanceSep} />
+        <View style={styles.balanceItem}>
+          <View style={[styles.balanceDot, { backgroundColor: COLORS.danger }]} />
+          <Text style={styles.balanceItemLabel}>Gastos</Text>
+          <Text style={[styles.balanceItemAmount, { color: COLORS.danger }]}>
+            -{formatCurrency(summary.totalGastos)}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+
+  const periodEl = (
+    <View style={styles.periodRow}>
+      {PERIOD_OPTIONS.map((opt) => (
+        <TouchableOpacity
+          key={opt.value}
+          style={[styles.periodChip, period === opt.value && styles.periodChipActive]}
+          onPress={() => setPeriod(opt.value)}
+        >
+          <Text style={[styles.periodText, period === opt.value && styles.periodTextActive]}>
+            {opt.label}
+          </Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
+  const chartEl = (
+    <View style={[styles.card, isDesktop && styles.chartCardDesktop]} onLayout={onChartLayout}>
+      <Text style={styles.cardTitle}>Ingresos vs Gastos</Text>
+      <View style={styles.chartLegend}>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: COLORS.success }]} />
+          <Text style={styles.legendText}>Ingresos</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: COLORS.danger }]} />
+          <Text style={styles.legendText}>Gastos</Text>
+        </View>
+      </View>
+      {barData.length === 0 || evolution.every((m) => m.ingresos === 0 && m.gastos === 0) ? (
+        <Text style={styles.noData}>Sin movimientos en este periodo</Text>
+      ) : (
+        <BarChart
+          data={barData}
+          width={chartWidth}
+          height={160}
+          noOfSections={4}
+          yAxisColor="transparent"
+          xAxisColor={COLORS.border}
+          xAxisLabelTextStyle={styles.axisLabel}
+          yAxisTextStyle={styles.axisLabel}
+          formatYLabel={(v) => {
+            const n = parseFloat(v);
+            if (n >= 1000) return `${Math.round(n / 1000)}K`;
+            return `${Math.round(n)}`;
+          }}
+          hideRules
+          barBorderRadius={4}
+          maxValue={maxBar * 1.2}
+          labelWidth={period === 'año' ? 24 : 36}
+        />
+      )}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, ...listWidthStyle]}>
         <Text style={styles.title}>Libro de cuentas</Text>
         <Button
           title="Exportar"
@@ -161,84 +253,22 @@ export default function AccountScreen() {
         />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Tarjeta resumen del mes */}
-        <View style={styles.balanceCard}>
-          <Text style={styles.balanceLabel}>{capitalize(format(new Date(), "MMMM yyyy", { locale: es }))}</Text>
-          <Text style={[styles.balanceAmount, { color: balanceColor }]}>
-            {balanceSign}{formatCurrency(summary.balance)}
-          </Text>
-          <View style={styles.balanceRow}>
-            <View style={styles.balanceItem}>
-              <View style={[styles.balanceDot, { backgroundColor: COLORS.success }]} />
-              <Text style={styles.balanceItemLabel}>Ingresos</Text>
-              <Text style={[styles.balanceItemAmount, { color: COLORS.success }]}>
-                +{formatCurrency(summary.totalIngresos)}
-              </Text>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={listWidthStyle}>
+        {isDesktop ? (
+          <>
+            {periodEl}
+            <View style={styles.topRowDesktop}>
+              {balanceEl}
+              {chartEl}
             </View>
-            <View style={styles.balanceSep} />
-            <View style={styles.balanceItem}>
-              <View style={[styles.balanceDot, { backgroundColor: COLORS.danger }]} />
-              <Text style={styles.balanceItemLabel}>Gastos</Text>
-              <Text style={[styles.balanceItemAmount, { color: COLORS.danger }]}>
-                -{formatCurrency(summary.totalGastos)}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Selector de periodo */}
-        <View style={styles.periodRow}>
-          {PERIOD_OPTIONS.map((opt) => (
-            <TouchableOpacity
-              key={opt.value}
-              style={[styles.periodChip, period === opt.value && styles.periodChipActive]}
-              onPress={() => setPeriod(opt.value)}
-            >
-              <Text style={[styles.periodText, period === opt.value && styles.periodTextActive]}>
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Grafica de barras agrupadas (ingresos vs gastos) */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Ingresos vs Gastos</Text>
-          <View style={styles.chartLegend}>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: COLORS.success }]} />
-              <Text style={styles.legendText}>Ingresos</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: COLORS.danger }]} />
-              <Text style={styles.legendText}>Gastos</Text>
-            </View>
-          </View>
-          {barData.length === 0 || evolution.every((m) => m.ingresos === 0 && m.gastos === 0) ? (
-            <Text style={styles.noData}>Sin movimientos en este periodo</Text>
-          ) : (
-            <BarChart
-              data={barData}
-              width={SCREEN_WIDTH - SPACING.md * 4}
-              height={160}
-              noOfSections={4}
-              yAxisColor="transparent"
-              xAxisColor={COLORS.border}
-              xAxisLabelTextStyle={styles.axisLabel}
-              yAxisTextStyle={styles.axisLabel}
-              formatYLabel={(v) => {
-                const n = parseFloat(v);
-                if (n >= 1000) return `${Math.round(n / 1000)}K`;
-                return `${Math.round(n)}`;
-              }}
-              hideRules
-              barBorderRadius={4}
-              maxValue={maxBar * 1.2}
-              labelWidth={period === 'año' ? 24 : 36}
-            />
-          )}
-        </View>
+          </>
+        ) : (
+          <>
+            {balanceEl}
+            {periodEl}
+            {chartEl}
+          </>
+        )}
 
         {/* Evolucion del balance acumulado */}
         {evolution.some((m) => m.balance !== 0) && (
@@ -310,7 +340,7 @@ export default function AccountScreen() {
                     activeOpacity={0.7}
                     accessibilityHint="Mantén pulsado para borrar"
                   >
-                    <View style={[styles.entryIcon, { backgroundColor: (cat?.color ?? COLORS.primary) + '22' }]}>
+                    <View style={[styles.entryIcon, { backgroundColor: (cat?.color ?? COLORS.primary) + '1F' }]}>
                       <Ionicons
                         name={(cat?.icon ?? 'ellipsis-horizontal-circle') as any}
                         size={20}
@@ -367,74 +397,79 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
       paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, ...font('heavy') },
+    topRowDesktop: { flexDirection: 'row', gap: SPACING.md, paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
+    balanceCardDesktop: { flex: 1, margin: 0, justifyContent: 'center' },
+    chartCardDesktop: { flex: 1, margin: 0 },
     balanceCard: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl,
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1, borderColor: C.border,
       marginHorizontal: SPACING.md, marginBottom: SPACING.md,
       padding: SPACING.md, alignItems: 'center',
     },
     balanceLabel: { ...LABEL_TEXT, color: C.textMuted, marginBottom: 4 },
-    balanceAmount: { fontSize: FONTS.sizes.xxxl, fontWeight: FONTS.weights.heavy, marginBottom: SPACING.md },
+    balanceAmount: { fontSize: FONTS.sizes.xxxl, ...font('bold'), fontVariant: ['tabular-nums'], letterSpacing: -1, marginBottom: SPACING.md },
     balanceRow: { flexDirection: 'row', alignItems: 'center', width: '100%' },
     balanceItem: { flex: 1, alignItems: 'center', gap: 2 },
     balanceSep: { width: 1, height: 36, backgroundColor: C.border },
     balanceDot: { width: 8, height: 8, borderRadius: 4 },
-    balanceItemLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
-    balanceItemAmount: { fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
+    balanceItemLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
+    balanceItemAmount: { fontSize: FONTS.sizes.md, ...font('bold'), fontVariant: ['tabular-nums'] },
     periodRow: {
       flexDirection: 'row', paddingHorizontal: SPACING.md, gap: SPACING.xs, marginBottom: SPACING.md,
     },
     periodChip: {
-      flex: 1, alignItems: 'center', backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
+      flex: 1, alignItems: 'center', backgroundColor: 'transparent', borderRadius: BORDER_RADIUS.md,
       paddingVertical: SPACING.xs + 2, borderWidth: 1, borderColor: C.border,
     },
-    periodChipActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
-    periodText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    periodTextActive: { color: C.primary, fontWeight: FONTS.weights.bold },
+    periodChipActive: { backgroundColor: C.textPrimary, borderColor: C.textPrimary },
+    periodText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
+    periodTextActive: { color: C.bg, ...font('bold') },
     card: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.lg,
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1, borderColor: C.border,
       padding: SPACING.md, marginHorizontal: SPACING.md, marginBottom: SPACING.md,
     },
-    cardTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold, marginBottom: SPACING.sm },
+    cardTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('bold'), marginBottom: SPACING.sm },
     chartLegend: { flexDirection: 'row', gap: SPACING.md, marginBottom: SPACING.sm },
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     legendDot: { width: 8, height: 8, borderRadius: 4 },
-    legendText: { color: C.textMuted, fontSize: FONTS.sizes.xs },
-    noData: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg },
-    axisLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    legendText: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
+    noData: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg, ...font('regular') },
+    axisLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
     evolutionRow: { flexDirection: 'row', gap: SPACING.md, paddingBottom: SPACING.xs },
     evolutionItem: { alignItems: 'center', minWidth: 64 },
-    evolutionBalance: { fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.bold },
-    evolutionLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 2 },
+    evolutionBalance: { fontSize: FONTS.sizes.sm, ...font('bold'), fontVariant: ['tabular-nums'] },
+    evolutionLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 2, ...font('regular') },
     listHeader: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
       paddingHorizontal: SPACING.md, marginBottom: SPACING.xs,
     },
-    listTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
-    listCount: { color: C.textMuted, fontSize: FONTS.sizes.sm },
+    listTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('bold') },
+    listCount: { color: C.textMuted, fontSize: FONTS.sizes.sm, ...font('regular') },
     dateSectionLabel: {
       ...LABEL_TEXT, color: C.textMuted,
       paddingHorizontal: SPACING.md, marginTop: SPACING.sm, marginBottom: SPACING.xs,
     },
     entryRow: {
       flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-      backgroundColor: C.bgCard, marginHorizontal: SPACING.md,
-      marginBottom: 2, borderRadius: BORDER_RADIUS.md, padding: SPACING.sm + 2,
+      marginHorizontal: SPACING.md, paddingVertical: SPACING.sm + 2,
+      borderBottomWidth: 1, borderBottomColor: C.border,
     },
     entryIcon: {
       width: 40, height: 40, borderRadius: BORDER_RADIUS.md,
       alignItems: 'center', justifyContent: 'center',
     },
     entryInfo: { flex: 1 },
-    entryDesc: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.semibold },
-    entryCat: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 1 },
-    entryAmount: { fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.heavy },
+    entryDesc: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('medium') },
+    entryCat: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 1, ...font('regular') },
+    entryAmount: { fontSize: FONTS.sizes.md, ...font('semibold'), fontVariant: ['tabular-nums'] },
     emptyState: { alignItems: 'center', paddingVertical: SPACING.xxl, gap: SPACING.sm },
-    emptyTitle: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
-    emptyText: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingHorizontal: SPACING.xl },
+    emptyTitle: { color: C.textSecondary, fontSize: FONTS.sizes.lg, ...font('bold') },
+    emptyText: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingHorizontal: SPACING.xl, ...font('regular') },
     emptyActions: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.sm },
     longPressHint: {
-      color: C.textMuted, fontSize: FONTS.sizes.xs,
+      color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular'),
       paddingHorizontal: SPACING.md, marginBottom: SPACING.xs,
     },
     fabContainer: {
@@ -444,10 +479,8 @@ function makeStyles(C: ColorScheme) {
     fabSide: {
       flexDirection: 'row', alignItems: 'center', gap: SPACING.xs,
       paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm + 2,
-      borderRadius: BORDER_RADIUS.full,
-      shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3, shadowRadius: 6, elevation: 8,
+      borderRadius: BORDER_RADIUS.md,
     },
-    fabLabel: { color: C.onPrimary, fontWeight: FONTS.weights.bold, fontSize: FONTS.sizes.sm },
+    fabLabel: { color: C.onPrimary, ...font('bold'), fontSize: FONTS.sizes.sm },
   });
 }

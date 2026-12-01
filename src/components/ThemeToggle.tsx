@@ -31,15 +31,15 @@ export default function ThemeToggle() {
 
   const pillBg = bgAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: ['#E8E8F8', '#1A1A2E'],
+    outputRange: ['#E4E4E7', '#27272A'],
   });
 
   const thumbBg = bgAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: ['#3A3A5A', '#FFFFFF'],
+    outputRange: ['#0A0A0A', '#FFFFFF'],
   });
 
-  const iconColor = isDark ? '#1A1A2E' : '#FFFFFF';
+  const iconColor = isDark ? '#0A0A0A' : '#FFFFFF';
 
   return (
     <TouchableOpacity onPress={toggleTheme} activeOpacity={0.85}>
@@ -75,10 +75,5 @@ const styles = StyleSheet.create({
     borderRadius: THUMB_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 3,
   },
 });

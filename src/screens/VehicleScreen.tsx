@@ -15,8 +15,9 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { format, parse, isValid, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import Button from '../components/Button';
 import FloatingAddButton from '../components/FloatingAddButton';
 import { useVehicleStore } from '../store/vehicleStore';
@@ -33,6 +34,10 @@ function toISO(ddmmyyyy: string): string | undefined {
 export default function VehicleScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
+  const bp = useBreakpoint();
+  const isDesktop = bp === 'desktop';
+  const contentWidth = useContentWidthStyle();
+  const modalBoxStyle = bp === 'phone' ? undefined : { maxWidth: 480, width: '100%' as const, alignSelf: 'center' as const };
 
   const {
     vehicles, activeVehicleId, addVehicle, updateVehicle, setActiveVehicle,
@@ -126,7 +131,7 @@ export default function VehicleScreen() {
   if (vehicles.length === 0) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.header}>
+        <View style={[styles.header, contentWidth]}>
           <Text style={styles.title}>Mi Vehiculo</Text>
         </View>
         <View style={styles.emptyContainer}>
@@ -151,9 +156,103 @@ export default function VehicleScreen() {
     );
   }
 
+  const cardEl = activeVehicle ? (
+    <View style={[styles.vehicleCard, isDesktop && styles.vehicleCardDesktop]}>
+      <View style={styles.vehicleCardTop}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.vehicleName}>{activeVehicle.name}</Text>
+          <Text style={styles.vehicleSubtitle}>
+            {activeVehicle.brand} {activeVehicle.model} · {activeVehicle.year}
+          </Text>
+          <Text style={styles.vehiclePlate}>{activeVehicle.licensePlate}</Text>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 8 }}>
+          <TouchableOpacity
+            onPress={openEditModal}
+            accessibilityRole="button"
+            accessibilityLabel="Editar vehiculo"
+            hitSlop={8}
+          >
+            <Ionicons name="pencil-outline" size={20} color={COLORS.textMuted} />
+          </TouchableOpacity>
+          {activeVehicle.vehicleType === 'moto'
+            ? <MaterialCommunityIcons name="motorbike" size={40} color={COLORS.primary} />
+            : activeVehicle.vehicleType === 'furgoneta'
+            ? <Ionicons name="car-sport" size={40} color={COLORS.primary} />
+            : <Ionicons name="car" size={40} color={COLORS.primary} />
+          }
+        </View>
+      </View>
+
+      <View style={styles.vehicleStatsRow}>
+        <View style={styles.vehicleStat}>
+          <Text style={styles.vehicleStatValue}>
+            {activeVehicle.currentKm.toLocaleString('es-ES')} km
+          </Text>
+          <Text style={styles.vehicleStatLabel}>Kilometraje</Text>
+        </View>
+        <View style={styles.vehicleStat}>
+          <Text style={styles.vehicleStatValue}>{activeVehicle.fuelType}</Text>
+          <Text style={styles.vehicleStatLabel}>Combustible</Text>
+        </View>
+        <View style={styles.vehicleStat}>
+          <Text style={styles.vehicleStatValue}>{formatCurrency(gastosCocheEsteMes)}</Text>
+          <Text style={styles.vehicleStatLabel}>Gasto este mes</Text>
+        </View>
+      </View>
+
+      <TouchableOpacity style={styles.updateKmBtn} onPress={() => setShowKmModal(true)}>
+        <Ionicons name="speedometer-outline" size={16} color={COLORS.primary} />
+        <Text style={styles.updateKmBtnText}>Actualizar kilometros</Text>
+      </TouchableOpacity>
+    </View>
+  ) : null;
+
+  const alertsEl = activeVehicle && alerts.length > 0 ? (
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Alertas</Text>
+        {alerts.map((alert, i) => (
+          <View
+            key={i}
+            style={[styles.alertItem, alert.isUrgent && styles.alertItemUrgent]}
+          >
+            <Ionicons
+              name={alert.isUrgent ? 'warning' : 'information-circle'}
+              size={20}
+              color={alert.isUrgent ? COLORS.danger : COLORS.warning}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.alertTitle}>{alert.label}</Text>
+              {alert.daysRemaining !== undefined && (
+                <Text style={styles.alertSubtext}>
+                  {alert.daysRemaining > 0 ? `Quedan ${alert.daysRemaining} dias` : 'Vencido'}
+                </Text>
+              )}
+              {alert.kmRemaining !== undefined && (
+                <Text style={styles.alertSubtext}>
+                  Quedan {alert.kmRemaining.toLocaleString('es-ES')} km
+                </Text>
+              )}
+            </View>
+          </View>
+        ))}
+      </View>
+  ) : null;
+
+  const datesEl = activeVehicle ? (
+    <View style={[styles.section, isDesktop && styles.sectionDesktop]}>
+      <Text style={styles.sectionTitle}>Fechas importantes</Text>
+      <View style={styles.datesCard}>
+        <DateRow icon="shield-checkmark-outline" label="Seguro" date={activeVehicle.insuranceRenewal} styles={styles} colors={COLORS} />
+        <DateRow icon="checkmark-circle-outline" label="ITV" date={activeVehicle.itv} styles={styles} colors={COLORS} />
+        <DateRow icon="construct-outline" label="Ultimo servicio" date={activeVehicle.lastService} styles={styles} colors={COLORS} />
+      </View>
+    </View>
+  ) : null;
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
+      <View style={[styles.header, contentWidth]}>
         <Text style={styles.title}>Mi Vehiculo</Text>
         <TouchableOpacity
           onPress={() => setShowAddModal(true)}
@@ -170,7 +269,7 @@ export default function VehicleScreen() {
           horizontal
           showsHorizontalScrollIndicator={false}
           style={styles.vehicleTabs}
-          contentContainerStyle={{ paddingHorizontal: SPACING.md, gap: SPACING.xs, alignItems: 'center' }}
+          contentContainerStyle={[{ paddingHorizontal: SPACING.md, gap: SPACING.xs, alignItems: 'center' }, contentWidth]}
         >
           {vehicles.map((v) => (
             <TouchableOpacity
@@ -186,107 +285,33 @@ export default function VehicleScreen() {
         </ScrollView>
       )}
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={contentWidth}>
         {activeVehicle && (
           <>
-            <View style={styles.vehicleCard}>
-              <View style={styles.vehicleCardTop}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.vehicleName}>{activeVehicle.name}</Text>
-                  <Text style={styles.vehicleSubtitle}>
-                    {activeVehicle.brand} {activeVehicle.model} · {activeVehicle.year}
-                  </Text>
-                  <Text style={styles.vehiclePlate}>{activeVehicle.licensePlate}</Text>
+            {isDesktop ? (
+              <>
+                <View style={styles.desktopRow}>
+                  {cardEl}
+                  {datesEl}
                 </View>
-                <View style={{ alignItems: 'flex-end', gap: 8 }}>
-                  <TouchableOpacity
-                    onPress={openEditModal}
-                    accessibilityRole="button"
-                    accessibilityLabel="Editar vehiculo"
-                    hitSlop={8}
-                  >
-                    <Ionicons name="pencil-outline" size={20} color={COLORS.textMuted} />
-                  </TouchableOpacity>
-                  {activeVehicle.vehicleType === 'moto'
-                    ? <MaterialCommunityIcons name="motorbike" size={40} color={COLORS.primary} />
-                    : activeVehicle.vehicleType === 'furgoneta'
-                    ? <Ionicons name="car-sport" size={40} color={COLORS.primary} />
-                    : <Ionicons name="car" size={40} color={COLORS.primary} />
-                  }
-                </View>
-              </View>
-
-              <View style={styles.vehicleStatsRow}>
-                <View style={styles.vehicleStat}>
-                  <Text style={styles.vehicleStatValue}>
-                    {activeVehicle.currentKm.toLocaleString('es-ES')} km
-                  </Text>
-                  <Text style={styles.vehicleStatLabel}>Kilometraje</Text>
-                </View>
-                <View style={styles.vehicleStat}>
-                  <Text style={styles.vehicleStatValue}>{activeVehicle.fuelType}</Text>
-                  <Text style={styles.vehicleStatLabel}>Combustible</Text>
-                </View>
-                <View style={styles.vehicleStat}>
-                  <Text style={styles.vehicleStatValue}>{formatCurrency(gastosCocheEsteMes)}</Text>
-                  <Text style={styles.vehicleStatLabel}>Gasto este mes</Text>
-                </View>
-              </View>
-
-              <TouchableOpacity style={styles.updateKmBtn} onPress={() => setShowKmModal(true)}>
-                <Ionicons name="speedometer-outline" size={16} color={COLORS.primary} />
-                <Text style={styles.updateKmBtnText}>Actualizar kilometros</Text>
-              </TouchableOpacity>
-            </View>
-
-            {alerts.length > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Alertas</Text>
-                {alerts.map((alert, i) => (
-                  <View
-                    key={i}
-                    style={[styles.alertItem, alert.isUrgent && styles.alertItemUrgent]}
-                  >
-                    <Ionicons
-                      name={alert.isUrgent ? 'warning' : 'information-circle'}
-                      size={20}
-                      color={alert.isUrgent ? COLORS.danger : COLORS.warning}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.alertTitle}>{alert.label}</Text>
-                      {alert.daysRemaining !== undefined && (
-                        <Text style={styles.alertSubtext}>
-                          {alert.daysRemaining > 0 ? `Quedan ${alert.daysRemaining} dias` : 'Vencido'}
-                        </Text>
-                      )}
-                      {alert.kmRemaining !== undefined && (
-                        <Text style={styles.alertSubtext}>
-                          Quedan {alert.kmRemaining.toLocaleString('es-ES')} km
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-                ))}
-              </View>
+                {alertsEl}
+              </>
+            ) : (
+              <>
+                {cardEl}
+                {alertsEl}
+                {datesEl}
+              </>
             )}
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Fechas importantes</Text>
-              <View style={styles.datesCard}>
-                <DateRow icon="shield-checkmark-outline" label="Seguro" date={activeVehicle.insuranceRenewal} styles={styles} colors={COLORS} />
-                <DateRow icon="checkmark-circle-outline" label="ITV" date={activeVehicle.itv} styles={styles} colors={COLORS} />
-                <DateRow icon="construct-outline" label="Ultimo servicio" date={activeVehicle.lastService} styles={styles} colors={COLORS} />
-              </View>
-            </View>
           </>
         )}
-        <View style={{ height: 80 }} />
+        <View style={{ height: 88 }} />
       </ScrollView>
 
       {/* Modal actualizar km */}
       <Modal visible={showKmModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
-          <View style={styles.modalBox}>
+          <View style={[styles.modalBox, modalBoxStyle]}>
             <Text style={styles.modalTitle}>Actualizar kilometros</Text>
             <TextInput
               style={styles.modalInput}
@@ -342,12 +367,14 @@ function DateRow({ icon, label, date, styles, colors }: {
 
 function AddVehicleModal({ visible, form, setForm, onClose, onSave, styles, colors, title = 'Nuevo Vehiculo' }: any) {
   const fuelTypes: Vehicle['fuelType'][] = ['gasolina', 'diesel', 'electrico', 'hibrido'];
+  const bp = useBreakpoint();
+  const boxStyle = bp === 'phone' ? undefined : { maxWidth: 480, width: '100%' as const, alignSelf: 'center' as const };
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
       <SafeAreaView style={[styles.modalSheet, { flex: 1 }]} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
-          style={{ flex: 1 }}
+          style={[{ flex: 1 }, boxStyle]}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
         <View style={styles.modalSheetHeader}>
@@ -361,7 +388,7 @@ function AddVehicleModal({ visible, form, setForm, onClose, onSave, styles, colo
           </TouchableOpacity>
           <Text style={styles.modalTitle}>{title}</Text>
           <TouchableOpacity onPress={onSave}>
-            <Text style={{ color: colors.primary, fontWeight: FONTS.weights.bold, fontSize: FONTS.sizes.md }}>
+            <Text style={{ color: colors.primary, ...font('bold'), fontSize: FONTS.sizes.md }}>
               Guardar
             </Text>
           </TouchableOpacity>
@@ -438,51 +465,55 @@ function makeStyles(C: ColorScheme) {
       paddingHorizontal: SPACING.md,
       paddingVertical: SPACING.sm,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, ...font('heavy') },
     emptyContainer: {
       flex: 1, alignItems: 'center', justifyContent: 'center',
       padding: SPACING.xl, gap: SPACING.md,
     },
-    emptyTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
-    emptySubtext: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center' },
+    emptyTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold') },
+    emptySubtext: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', ...font('regular') },
+    desktopRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.md, paddingHorizontal: SPACING.md, paddingTop: SPACING.md },
+    vehicleCardDesktop: { flex: 1, margin: 0 },
+    sectionDesktop: { flex: 1, paddingHorizontal: 0, marginBottom: 0 },
     vehicleTabs: { flexGrow: 0, maxHeight: 52, marginBottom: SPACING.xs },
     vehicleTab: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent', borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.md, height: 36, justifyContent: 'center',
       borderWidth: 1, borderColor: C.border,
     },
-    vehicleTabActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
-    vehicleTabText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    vehicleTabTextActive: { color: C.primary, fontWeight: FONTS.weights.bold },
+    vehicleTabActive: { backgroundColor: C.textPrimary, borderColor: C.textPrimary },
+    vehicleTabText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
+    vehicleTabTextActive: { color: C.bg, ...font('bold') },
     vehicleCard: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl,
+      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1, borderColor: C.border,
       margin: SPACING.md, padding: SPACING.md,
     },
     vehicleCardTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: SPACING.md },
-    vehicleName: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy },
-    vehicleSubtitle: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginTop: 2 },
+    vehicleName: { color: C.textPrimary, fontSize: FONTS.sizes.xl, ...font('heavy') },
+    vehicleSubtitle: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginTop: 2, ...font('regular') },
     vehiclePlate: {
-      color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold,
-      marginTop: 4, backgroundColor: C.bgCardLight,
-      paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4,
+      color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('bold'),
+      marginTop: 4, borderWidth: 1, borderColor: C.border,
+      paddingHorizontal: 8, paddingVertical: 2, borderRadius: BORDER_RADIUS.sm,
       alignSelf: 'flex-start', letterSpacing: 2,
     },
     vehicleIcon: { justifyContent: 'center' },
     vehicleStatsRow: {
-      flexDirection: 'row', backgroundColor: C.bgCardLight,
-      borderRadius: BORDER_RADIUS.md, padding: SPACING.sm, marginBottom: SPACING.sm,
+      flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.border,
+      paddingVertical: SPACING.sm, marginBottom: SPACING.sm,
     },
     vehicleStat: { flex: 1, alignItems: 'center' },
-    vehicleStatValue: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
-    vehicleStatLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    vehicleStatValue: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('bold'), fontVariant: ['tabular-nums'] },
+    vehicleStatLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
     updateKmBtn: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
       gap: SPACING.xs, borderWidth: 1, borderColor: C.primary,
       borderRadius: BORDER_RADIUS.md, padding: SPACING.xs + 4,
     },
-    updateKmBtnText: { color: C.primary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
+    updateKmBtnText: { color: C.primary, fontSize: FONTS.sizes.sm, ...font('semibold') },
     section: { paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
-    sectionTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold, marginBottom: SPACING.sm },
+    sectionTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold'), marginBottom: SPACING.sm },
     alertItem: {
       flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm,
       backgroundColor: C.warning + '15', borderRadius: BORDER_RADIUS.md,
@@ -490,27 +521,27 @@ function makeStyles(C: ColorScheme) {
       marginBottom: SPACING.xs,
     },
     alertItemUrgent: { backgroundColor: C.danger + '15', borderColor: C.danger + '40' },
-    alertTitle: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
-    alertSubtext: { color: C.textSecondary, fontSize: FONTS.sizes.xs },
-    datesCard: { backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.lg, padding: SPACING.sm },
+    alertTitle: { color: C.textPrimary, fontSize: FONTS.sizes.sm, ...font('semibold') },
+    alertSubtext: { color: C.textSecondary, fontSize: FONTS.sizes.xs, ...font('regular') },
+    datesCard: { backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: C.border, padding: SPACING.sm },
     dateRow: {
       flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
       paddingVertical: SPACING.xs + 2, borderBottomWidth: 1, borderBottomColor: C.border,
     },
-    dateLabel: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    dateValue: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
+    dateLabel: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
+    dateValue: { color: C.textPrimary, fontSize: FONTS.sizes.sm, ...font('semibold'), fontVariant: ['tabular-nums'] },
     modalOverlay: {
       flex: 1, backgroundColor: C.overlay,
       justifyContent: 'center', padding: SPACING.xl,
     },
-    modalBox: { backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl, padding: SPACING.lg },
+    modalBox: { backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: C.border, padding: SPACING.lg },
     modalTitle: {
-      color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold,
+      color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold'),
       textAlign: 'center', marginBottom: SPACING.md,
     },
     modalInput: {
-      backgroundColor: C.bgCardLight, borderRadius: BORDER_RADIUS.md,
-      padding: SPACING.sm + 4, color: C.textPrimary, fontSize: FONTS.sizes.md,
+      backgroundColor: C.bgInput, borderRadius: BORDER_RADIUS.md,
+      padding: SPACING.sm + 4, color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('regular'),
       borderWidth: 1, borderColor: C.border,
     },
     modalActions: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.md },

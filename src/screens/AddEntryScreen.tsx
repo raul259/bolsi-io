@@ -8,10 +8,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { format, parse, isValid } from 'date-fns';
 
-import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '../constants/theme';
 import Button from '../components/Button';
 import { showToast } from '../components/AppToast';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { CATEGORIES, INCOME_CATEGORIES } from '../constants/categories';
 import { useAccountStore } from '../store/accountStore';
 import { AccountEntryType, PaymentMethod, RecurrenceType } from '../types';
@@ -53,6 +54,9 @@ const PAYMENT_METHODS: { value: PaymentMethod; label: string; icon: string }[] =
 export default function AddEntryScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
+  const bp = useBreakpoint();
+  const contentWidth = useContentWidthStyle();
+  const formWidth = [contentWidth, bp !== 'phone' && { maxWidth: 640 }];
   const navigation = useNavigation();
   const route = useRoute<any>();
 
@@ -140,7 +144,7 @@ export default function AddEntryScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         {/* Header */}
-        <View style={[styles.header, { borderBottomColor: accentColor + '44' }]}>
+        <View style={[styles.header, ...formWidth, { borderBottomColor: accentColor + '44' }]}>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             accessibilityRole="button"
@@ -159,7 +163,7 @@ export default function AddEntryScreen() {
           />
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={formWidth}>
           {/* Toggle Ingreso / Gasto */}
           {!editEntry && (
             <View style={styles.typeToggle}>
@@ -169,7 +173,7 @@ export default function AddEntryScreen() {
               >
                 <Ionicons name="arrow-up-circle-outline" size={18}
                   color={entryType === 'ingreso' ? COLORS.onPrimary : COLORS.textMuted} />
-                <Text style={[styles.typeBtnText, entryType === 'ingreso' && { color: COLORS.onPrimary, fontWeight: FONTS.weights.bold }]}>
+                <Text style={[styles.typeBtnText, entryType === 'ingreso' && { color: COLORS.onPrimary, ...font('bold') }]}>
                   Ingreso
                 </Text>
               </TouchableOpacity>
@@ -179,7 +183,7 @@ export default function AddEntryScreen() {
               >
                 <Ionicons name="arrow-down-circle-outline" size={18}
                   color={entryType === 'gasto' ? COLORS.onPrimary : COLORS.textMuted} />
-                <Text style={[styles.typeBtnText, entryType === 'gasto' && { color: COLORS.onPrimary, fontWeight: FONTS.weights.bold }]}>
+                <Text style={[styles.typeBtnText, entryType === 'gasto' && { color: COLORS.onPrimary, ...font('bold') }]}>
                   Gasto
                 </Text>
               </TouchableOpacity>
@@ -204,7 +208,7 @@ export default function AddEntryScreen() {
               maxLength={12}
               autoFocus={!editEntry}
             />
-            <Text style={[styles.currencySymbol, { color: accentColor + 'AA' }]}>€</Text>
+            <Text style={styles.currencySymbol}>€</Text>
           </View>
           {showErrors && !amountValid && (
             <Text style={[styles.errorText, styles.amountError]}>Introduce un importe mayor que 0</Text>
@@ -313,7 +317,7 @@ export default function AddEntryScreen() {
                     accessibilityLabel={`Fecha: ${chip.label}`}
                     accessibilityState={{ selected }}
                   >
-                    <Text style={[styles.recurrenceText, selected && { color: COLORS.onPrimary, fontWeight: FONTS.weights.semibold }]}>
+                    <Text style={[styles.recurrenceText, selected && { color: COLORS.onPrimary, ...font('semibold') }]}>
                       {chip.label}
                     </Text>
                   </TouchableOpacity>
@@ -342,7 +346,7 @@ export default function AddEntryScreen() {
                   />
                   <Text style={[
                     styles.paymentText,
-                    paymentMethod === pm.value && { color: accentColor, fontWeight: FONTS.weights.semibold },
+                    paymentMethod === pm.value && { color: accentColor, ...font('semibold') },
                   ]}>
                     {pm.label}
                   </Text>
@@ -366,7 +370,7 @@ export default function AddEntryScreen() {
                 >
                   <Text style={[
                     styles.recurrenceText,
-                    recurrence === opt.value && { color: accentColor, fontWeight: FONTS.weights.semibold },
+                    recurrence === opt.value && { color: accentColor, ...font('semibold') },
                   ]}>
                     {opt.label}
                   </Text>
@@ -404,7 +408,7 @@ function makeStyles(C: ColorScheme) {
       paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
       borderBottomWidth: 1,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold') },
     typeToggle: {
       flexDirection: 'row', gap: SPACING.sm,
       paddingHorizontal: SPACING.md, paddingVertical: SPACING.md,
@@ -412,17 +416,17 @@ function makeStyles(C: ColorScheme) {
     typeBtn: {
       flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
       gap: SPACING.xs, paddingVertical: SPACING.sm + 2,
-      borderRadius: BORDER_RADIUS.lg, borderWidth: 1.5, borderColor: C.border,
-      backgroundColor: C.bgCard,
+      borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: C.border,
+      backgroundColor: 'transparent',
     },
-    typeBtnText: { color: C.textMuted, fontSize: FONTS.sizes.md },
+    typeBtnText: { color: C.textMuted, fontSize: FONTS.sizes.md, ...font('regular') },
     amountBox: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
       paddingVertical: SPACING.lg,
     },
-    amountSign: { fontSize: AMOUNT_SIGN_SIZE, fontWeight: '300', marginRight: 4 },
-    amountInput: { fontWeight: FONTS.weights.heavy, minWidth: 100, textAlign: 'center' },
-    currencySymbol: { fontSize: CURRENCY_SIZE, fontWeight: '300', marginLeft: 6 },
+    amountSign: { fontSize: AMOUNT_SIGN_SIZE, ...font('regular'), marginRight: 4 },
+    amountInput: { ...font('bold'), fontVariant: ['tabular-nums'], letterSpacing: -1, minWidth: 100, textAlign: 'center' },
+    currencySymbol: { color: C.textSecondary, fontSize: CURRENCY_SIZE, ...font('regular'), marginLeft: 6 },
     fieldGroup: { paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
     label: {
       ...LABEL_TEXT, color: C.textSecondary,
@@ -430,41 +434,41 @@ function makeStyles(C: ColorScheme) {
     },
     input: {
       backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
-      padding: SPACING.sm + 4, color: C.textPrimary, fontSize: FONTS.sizes.md,
+      padding: SPACING.sm + 4, color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('regular'),
       borderWidth: 1, borderColor: C.border,
     },
-    errorText: { color: C.danger, fontSize: FONTS.sizes.xs, marginTop: SPACING.xs },
+    errorText: { color: C.danger, fontSize: FONTS.sizes.xs, ...font('regular'), marginTop: SPACING.xs },
     amountError: { textAlign: 'center', marginTop: 0, marginBottom: SPACING.md },
     dateChips: { flexDirection: 'row', gap: SPACING.xs, marginTop: SPACING.sm },
     notesInput: { minHeight: 80, textAlignVertical: 'top' },
     categoriesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
     categoryChip: {
       flexDirection: 'row', alignItems: 'center', gap: 5,
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent', borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.sm + 2, paddingVertical: SPACING.xs + 2,
       borderWidth: 1, borderColor: C.border,
     },
-    categoryChipText: { color: C.textSecondary, fontSize: FONTS.sizes.xs },
+    categoryChipText: { color: C.textSecondary, fontSize: FONTS.sizes.xs, ...font('regular') },
     subCatChip: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent', borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.sm + 4, paddingVertical: SPACING.xs + 2,
       borderWidth: 1, borderColor: C.border,
     },
-    subCatText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
+    subCatText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
     paymentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
     paymentChip: {
       flexDirection: 'row', alignItems: 'center', gap: 4,
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent', borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.sm + 2, paddingVertical: SPACING.xs + 2,
       borderWidth: 1, borderColor: C.border,
     },
-    paymentText: { color: C.textMuted, fontSize: FONTS.sizes.sm },
+    paymentText: { color: C.textMuted, fontSize: FONTS.sizes.sm, ...font('regular') },
     recurrenceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
     recurrenceChip: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.full,
+      backgroundColor: 'transparent', borderRadius: BORDER_RADIUS.md,
       paddingHorizontal: SPACING.sm + 4, paddingVertical: SPACING.xs + 2,
       borderWidth: 1, borderColor: C.border,
     },
-    recurrenceText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
+    recurrenceText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
   });
 }

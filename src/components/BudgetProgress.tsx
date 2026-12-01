@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 import { Category } from '../types';
 import { formatCurrency } from '../utils/formatters';
@@ -24,7 +24,7 @@ export default function BudgetProgress({ category, usage }: Props) {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
 
-  const barColor = usage.isOver ? COLORS.danger : usage.isAlert ? COLORS.warning : COLORS.success;
+  const barColor = usage.isOver ? COLORS.danger : usage.isAlert ? COLORS.warning : COLORS.primary;
   const clampedPercent = Math.min(usage.percent, 100);
 
   return (
@@ -60,7 +60,9 @@ function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
     container: {
       backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.lg,
+      borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1,
+      borderColor: C.border,
       padding: SPACING.sm + 4,
       marginBottom: SPACING.xs,
     },
@@ -79,18 +81,18 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    categoryName: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
-    percentText: { fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.bold },
+    categoryName: { color: C.textPrimary, fontSize: FONTS.sizes.sm, ...font('semibold') },
+    percentText: { fontSize: FONTS.sizes.sm, ...font('bold'), fontVariant: ['tabular-nums'] },
     barWrapper: {
       height: 6,
       backgroundColor: C.bgCardLight,
-      borderRadius: 3,
+      borderRadius: BORDER_RADIUS.sm,
       overflow: 'hidden',
       marginBottom: 6,
     },
-    bar: { height: 6, borderRadius: 3 },
+    bar: { height: 6, borderRadius: BORDER_RADIUS.sm },
     footer: { flexDirection: 'row', justifyContent: 'space-between' },
-    spentText: { color: C.textSecondary, fontSize: FONTS.sizes.xs },
-    budgetText: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    spentText: { color: C.textSecondary, fontSize: FONTS.sizes.xs, ...font('regular'), fontVariant: ['tabular-nums'] },
+    budgetText: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular'), fontVariant: ['tabular-nums'] },
   });
 }

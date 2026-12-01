@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
-import { TouchableOpacity, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { TouchableOpacity, StyleSheet, useWindowDimensions, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { ColorScheme } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, CONTENT_MAX_WIDTH, SIDEBAR_WIDTH } from '../hooks/useBreakpoint';
 
 interface Props {
   onPress?: () => void;
@@ -14,10 +15,15 @@ export default function FloatingAddButton({ onPress, style }: Props) {
   const C = useColors();
   const navigation = useNavigation<any>();
   const styles = useMemo(() => makeStyles(C), [C]);
+  const bp = useBreakpoint();
+  const { width } = useWindowDimensions();
+  const maxWidth = CONTENT_MAX_WIDTH[bp];
+  const areaWidth = bp === 'desktop' ? width - SIDEBAR_WIDTH : width;
+  const right = maxWidth ? Math.max(24, (areaWidth - maxWidth) / 2 + 24) : 24;
 
   return (
     <TouchableOpacity
-      style={[styles.fab, style]}
+      style={[styles.fab, { right }, style]}
       onPress={onPress ?? (() => navigation.navigate('AddExpense', {}))}
       accessibilityLabel="Añadir gasto"
       accessibilityRole="button"
@@ -39,11 +45,11 @@ function makeStyles(C: ColorScheme) {
       backgroundColor: C.primary,
       justifyContent: 'center',
       alignItems: 'center',
-      shadowColor: C.primary,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.5,
-      shadowRadius: 12,
-      elevation: 8,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.15,
+      shadowRadius: 4,
+      elevation: 3,
     },
   });
 }

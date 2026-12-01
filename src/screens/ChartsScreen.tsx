@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Dimensions,
+  LayoutChangeEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -14,9 +15,10 @@ import { PieChart, BarChart } from 'react-native-gifted-charts';
 import { format, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font } from '../constants/theme';
 import FloatingAddButton from '../components/FloatingAddButton';
 import { useColors } from '../hooks/useColors';
+import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { useExpenseStore } from '../store/expenseStore';
 import { getCategoryById } from '../constants/categories';
 import { formatCompact } from '../utils/formatters';
@@ -43,6 +45,18 @@ export default function ChartsScreen() {
   const COLORS = useColors();
   const navigation = useNavigation<any>();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
+
+  const bp = useBreakpoint();
+  const isDesktop = bp === 'desktop';
+  const contentWidth = useContentWidthStyle();
+  const [barCardWidth, setBarCardWidth] = useState<number | null>(null);
+  const onBarCardLayout = (e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    setBarCardWidth((prev) => (prev === w ? prev : w));
+  };
+  const barChartWidth = barCardWidth != null ? barCardWidth - SPACING.md * 2 : SCREEN_WIDTH - SPACING.md * 4;
+  const gridStyle = isDesktop ? styles.grid : undefined;
+  const gridCard = isDesktop ? styles.gridCard : undefined;
 
   const [period, setPeriod] = useState<ChartPeriod>('mes');
   const [selectedSlice, setSelectedSlice] = useState<string | null>(null);
@@ -99,11 +113,11 @@ export default function ChartsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
+      <View style={[styles.header, contentWidth]}>
         <Text style={styles.title}>Graficas</Text>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={contentWidth}>
         {/* Selector de periodo */}
         <View style={styles.periodRow}>
           {PERIOD_OPTIONS.map((opt) => (
@@ -119,8 +133,9 @@ export default function ChartsScreen() {
           ))}
         </View>
 
+        <View style={gridStyle}>
         {/* Grafica de barras */}
-        <View style={styles.card}>
+        <View style={[styles.card, gridCard]} onLayout={onBarCardLayout}>
           <Text style={styles.cardTitle}>
             {period === 'mes' ? 'Desglose semanal' : 'Evolucion mensual'}
           </Text>
@@ -134,7 +149,7 @@ export default function ChartsScreen() {
           ) : (
             <BarChart
               data={barData}
-              width={SCREEN_WIDTH - SPACING.md * 4}
+              width={barChartWidth}
               height={180}
               barWidth={barData.length > 6 ? 20 : 36}
               spacing={barData.length > 6 ? 8 : 16}
@@ -146,7 +161,7 @@ export default function ChartsScreen() {
               yAxisTextStyle={styles.axisLabel}
               formatYLabel={formatAxisLabel}
               hideRules
-              barBorderRadius={6}
+              barBorderRadius={BORDER_RADIUS.sm}
               maxValue={maxBar * 1.2}
               labelWidth={barData.length > 6 ? 28 : 40}
             />
@@ -154,7 +169,7 @@ export default function ChartsScreen() {
         </View>
 
         {/* Grafica de tarta */}
-        <View style={styles.card}>
+        <View style={[styles.card, gridCard]}>
           <Text style={styles.cardTitle}>
             Por categoria — {format(new Date(), 'MMMM', { locale: es })}
           </Text>
@@ -215,7 +230,7 @@ export default function ChartsScreen() {
         </View>
 
         {/* Top categorias */}
-        <View style={styles.card}>
+        <View style={[styles.card, isDesktop && styles.gridCardFull]}>
           <Text style={styles.cardTitle}>Top gastos del mes</Text>
           {pieData.slice(0, 5).map((item, index) => (
             <View key={item.categoryId} style={styles.topItem}>
@@ -238,7 +253,9 @@ export default function ChartsScreen() {
           ))}
         </View>
 
-        <View style={{ height: 80 }} />
+        </View>
+
+        <View style={{ height: 88 }} />
       </ScrollView>
       <FloatingAddButton />
     </SafeAreaView>
@@ -249,7 +266,10 @@ function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: C.bg },
     header: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, ...font('heavy') },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: SPACING.md },
+    gridCard: { width: '49%', marginHorizontal: 0 },
+    gridCardFull: { width: '100%', marginHorizontal: 0 },
     periodRow: {
       flexDirection: 'row',
       paddingHorizontal: SPACING.md,
@@ -259,18 +279,20 @@ function makeStyles(C: ColorScheme) {
     periodChip: {
       flex: 1,
       alignItems: 'center',
-      backgroundColor: C.bgCard,
+      backgroundColor: 'transparent',
       borderRadius: BORDER_RADIUS.md,
       paddingVertical: SPACING.xs + 2,
       borderWidth: 1,
       borderColor: C.border,
     },
-    periodChipActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
-    periodText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    periodTextActive: { color: C.primary, fontWeight: FONTS.weights.bold },
+    periodChipActive: { backgroundColor: C.textPrimary, borderColor: C.textPrimary },
+    periodText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
+    periodTextActive: { color: C.bg, ...font('bold') },
     card: {
       backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.lg,
+      borderWidth: 1,
+      borderColor: C.border,
+      borderRadius: BORDER_RADIUS.md,
       padding: SPACING.md,
       marginHorizontal: SPACING.md,
       marginBottom: SPACING.md,
@@ -278,17 +300,17 @@ function makeStyles(C: ColorScheme) {
     cardTitle: {
       color: C.textPrimary,
       fontSize: FONTS.sizes.md,
-      fontWeight: FONTS.weights.bold,
+      ...font('bold'),
       marginBottom: SPACING.md,
       textTransform: 'capitalize',
     },
-    noData: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg },
+    noData: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg, ...font('regular') },
     emptyAction: { alignItems: 'center', marginTop: SPACING.md },
-    axisLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    axisLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
     pieContainer: { alignItems: 'center', marginBottom: SPACING.md },
     pieCenter: { alignItems: 'center' },
-    pieCenterAmount: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.heavy },
-    pieCenterLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, textAlign: 'center' },
+    pieCenterAmount: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold'), fontVariant: ['tabular-nums'] },
+    pieCenterLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, textAlign: 'center', ...font('regular') },
     legend: { gap: SPACING.xs },
     legendItem: {
       flexDirection: 'row',
@@ -297,18 +319,18 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: 4,
     },
     legendDot: { width: 10, height: 10, borderRadius: 5 },
-    legendLabel: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    legendAmount: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold, marginRight: 8 },
-    legendPercent: { color: C.textMuted, fontSize: FONTS.sizes.xs, width: 36, textAlign: 'right' },
+    legendLabel: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
+    legendAmount: { color: C.textPrimary, fontSize: FONTS.sizes.sm, ...font('semibold'), fontVariant: ['tabular-nums'], marginRight: 8 },
+    legendPercent: { color: C.textMuted, fontSize: FONTS.sizes.xs, width: 36, textAlign: 'right', ...font('regular'), fontVariant: ['tabular-nums'] },
     topItem: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: SPACING.xs,
       marginBottom: SPACING.xs,
     },
-    topRank: { color: C.textMuted, fontSize: FONTS.sizes.xs, width: 22 },
+    topRank: { color: C.textMuted, fontSize: FONTS.sizes.xs, width: 22, ...font('regular') },
     topDot: { width: 8, height: 8, borderRadius: 4 },
-    topLabel: { color: C.textSecondary, fontSize: FONTS.sizes.sm, width: 110 },
+    topLabel: { color: C.textSecondary, fontSize: FONTS.sizes.sm, width: 110, ...font('regular') },
     topBarWrapper: {
       flex: 1,
       height: 6,
@@ -317,6 +339,6 @@ function makeStyles(C: ColorScheme) {
       overflow: 'hidden',
     },
     topBar: { height: 6, borderRadius: 3 },
-    topAmount: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold, width: 70, textAlign: 'right' },
+    topAmount: { color: C.textPrimary, fontSize: FONTS.sizes.sm, ...font('semibold'), width: 70, textAlign: 'right', fontVariant: ['tabular-nums'] },
   });
 }

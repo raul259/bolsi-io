@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font, categoryTint } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 import { Expense } from '../types';
 import { getCategoryById } from '../constants/categories';
@@ -32,11 +32,11 @@ export default function ExpenseCard({ expense, onDelete, onPress }: Props) {
       accessibilityHint={onDelete ? 'Mantén pulsado para borrar' : undefined}
       activeOpacity={0.8}
     >
-      <View style={[styles.iconBox, { backgroundColor: (category?.color ?? COLORS.textMuted) + '22' }]}>
+      <View style={[styles.iconBox, { backgroundColor: categoryTint(category?.color ?? COLORS.textMuted, COLORS) + '1F' }]}>
         <Ionicons
           name={(category?.icon ?? 'ellipsis-horizontal') as any}
           size={20}
-          color={category?.color ?? COLORS.textMuted}
+          color={categoryTint(category?.color ?? COLORS.textMuted, COLORS)}
         />
       </View>
 
@@ -63,11 +63,10 @@ function makeStyles(C: ColorScheme) {
     card: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: C.bgCard,
-      borderRadius: BORDER_RADIUS.lg,
-      padding: SPACING.sm + 4,
-      marginBottom: SPACING.xs,
-      gap: SPACING.sm,
+      paddingVertical: SPACING.sm + 4,
+      borderBottomWidth: 1,
+      borderBottomColor: C.border,
+      gap: SPACING.sm + 4,
     },
     iconBox: {
       width: 44,
@@ -77,11 +76,11 @@ function makeStyles(C: ColorScheme) {
       justifyContent: 'center',
     },
     info: { flex: 1, gap: 2 },
-    description: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.semibold },
-    categoryName: { color: C.textMuted, fontSize: FONTS.sizes.xs },
-    recurringBadge: { color: C.primary, fontSize: FONTS.sizes.xs },
+    description: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('medium') },
+    categoryName: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
+    recurringBadge: { color: C.primary, fontSize: FONTS.sizes.xs, ...font('regular') },
     right: { alignItems: 'flex-end', gap: 2 },
-    amount: { color: C.danger, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
-    date: { color: C.textMuted, fontSize: FONTS.sizes.xs },
+    amount: { color: C.danger, fontSize: FONTS.sizes.md, ...font('semibold'), fontVariant: ['tabular-nums'] },
+    date: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
   });
 }
