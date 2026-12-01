@@ -8,7 +8,7 @@ import { shareText } from '../utils/shareText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { format, subMonths } from 'date-fns';
+import { format, subMonths, parse } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '../constants/theme';
@@ -20,6 +20,7 @@ import { useAccountStore } from '../store/accountStore';
 import { getCategoryById } from '../constants/categories';
 import { formatCurrency, formatCompact } from '../utils/formatters';
 import { AccountEntry } from '../types';
+import { monthLabel } from '../utils/chartLabels';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -193,7 +194,7 @@ export default function AccountScreen() {
         <Text style={styles.noData}>Sin movimientos en este periodo</Text>
       ) : (
         <BarsChart
-          groups={evolution.map((m) => ({ label: m.label.slice(0, 3), values: [m.ingresos, m.gastos] }))}
+          groups={evolution.map((m) => ({ label: monthLabel(parse(m.month, 'yyyy-MM', new Date()), period === 'año'), values: [m.ingresos, m.gastos] }))}
           colors={[COLORS.success, COLORS.danger]}
           width={chartWidth}
           height={160}

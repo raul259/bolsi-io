@@ -33,7 +33,8 @@ export default function BarsChart({ groups, colors, width, maxValue, height = 18
   const k = Math.max(colors.length, 1);
   const slot = plotW / n;
   // Etiquetas X: una de cada N cuando el hueco es estrecho, contando desde el final
-  const step = Math.max(1, Math.ceil(28 / slot));
+  const maxChars = Math.max(1, ...groups.map((g) => g.label.length));
+  const step = Math.max(1, Math.ceil((maxChars * 7 + 6) / slot));
   const maxBarW = k === 1 ? 36 : 16;
   const fill = k === 1 ? 0.6 : 0.8;
   const barW = Math.max(1, Math.min(maxBarW, (slot * fill - (k - 1) * BAR_GAP) / k));

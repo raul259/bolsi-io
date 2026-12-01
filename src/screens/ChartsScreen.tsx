@@ -13,7 +13,7 @@ import { useNavigation } from '@react-navigation/native';
 import Button from '../components/Button';
 import BarsChart from '../components/BarsChart';
 import Svg, { Path, Circle } from 'react-native-svg';
-import { format, subMonths } from 'date-fns';
+import { format, subMonths, startOfWeek, addDays, getDaysInMonth } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font, categoryTint } from '../constants/theme';
@@ -24,6 +24,7 @@ import { useExpenseStore } from '../store/expenseStore';
 import { getCategoryById } from '../constants/categories';
 import { formatCompact } from '../utils/formatters';
 import { groupByWeek } from '../utils/calculations';
+import { monthLabel, WEEKDAY_INITIALS } from '../utils/chartLabels';
 import { ChartPeriod } from '../types';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -100,6 +101,7 @@ function DonutSvg({
 }
 
 const PERIOD_OPTIONS: { value: ChartPeriod; label: string }[] = [
+  { value: 'semana', label: 'Semana' },
   { value: 'mes', label: 'Este mes' },
   { value: 'trimestre', label: '3 meses' },
   { value: 'año', label: '12 meses' },
@@ -154,23 +156,27 @@ export default function ChartsScreen() {
   }, [summary, COLORS]);
 
   const barData = useMemo(() => {
+    if (period === 'semana') {
+      const start = startOfWeek(new Date(), { weekStartsOn: 1 });
+      return WEEKDAY_INITIALS.map((label, i) => {
+        const day = format(addDays(start, i), 'yyyy-MM-dd');
+        const total = expenses.filter((e) => e.date === day).reduce((sum, e) => sum + e.amount, 0);
+        return { value: total, label };
+      });
+    }
     if (period === 'mes') {
       const monthExpenses = expenses.filter((e) => e.date.startsWith(currentMonth));
-      return groupByWeek(monthExpenses).map((w) => ({
-        value: w.total,
-        label: w.week.replace('Semana ', 'S'),
-        frontColor: COLORS.primary,
-      }));
+      const last = getDaysInMonth(new Date());
+      const labels = ['1-7', '8-14', '15-21', '22-' + last];
+      return groupByWeek(monthExpenses).map((w, i) => ({ value: w.total, label: labels[i] }));
     }
     const months = period === 'trimestre' ? 3 : 12;
     return Array.from({ length: months }, (_, i) => {
       const date = subMonths(new Date(), months - 1 - i);
-      const month = format(date, 'yyyy-MM');
-      const total = getTotalByMonth(month);
-      const label = format(date, 'MMM', { locale: es });
-      return { value: total, label, frontColor: COLORS.primary };
+      const total = getTotalByMonth(format(date, 'yyyy-MM'));
+      return { value: total, label: monthLabel(date, period === 'año') };
     });
-  }, [period, COLORS.primary, expenses]);
+  }, [period, expenses]);
 
   const totalPie = pieData.reduce((s, d) => s + d.value, 0);
   const maxBar = Math.max(...barData.map((d) => d.value), 1);
@@ -201,7 +207,7 @@ export default function ChartsScreen() {
         {/* Grafica de barras */}
         <View style={[styles.card, gridCard]} onLayout={onBarCardLayout}>
           <Text style={styles.cardTitle}>
-            {period === 'mes' ? 'Desglose semanal' : 'Evolucion mensual'}
+            {period === 'semana' ? 'Esta semana' : period === 'mes' ? 'Desglose semanal' : 'Evolucion mensual'}
           </Text>
           {barData.every((d) => d.value === 0) ? (
             <View>
@@ -331,6 +337,7 @@ function makeStyles(C: ColorScheme) {
       backgroundColor: 'transparent',
       borderRadius: BORDER_RADIUS.md,
       paddingVertical: SPACING.xs + 2,
+      paddingHorizontal: 2,
       borderWidth: 1,
       borderColor: C.border,
     },
