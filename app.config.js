@@ -1,15 +1,6 @@
-// Config dinamica: el perfil "preview-test" de eas.json genera una APK con
-// paquete/bundle id distinto (io.bolsi.app.test) para poder instalarla junto
-// a la app real en el mismo dispositivo y probar cambios (p.ej. transporte
-// de Firestore) sin arriesgar la app de uso diario.
-const IS_TEST_BUILD = process.env.EAS_BUILD_PROFILE === 'preview-test';
-
-const APP_ID = IS_TEST_BUILD ? 'io.bolsi.app.test' : 'io.bolsi.app';
-const APP_NAME = IS_TEST_BUILD ? 'Bolsi.io (Test)' : 'Bolsi.io';
-
 module.exports = {
   expo: {
-    name: APP_NAME,
+    name: 'Bolsi.io',
     slug: 'bolsi-io',
     version: '1.0.0',
     orientation: 'portrait',
@@ -22,10 +13,10 @@ module.exports = {
     },
     ios: {
       supportsTablet: false,
-      bundleIdentifier: APP_ID,
+      bundleIdentifier: 'io.bolsi.app',
     },
     android: {
-      package: APP_ID,
+      package: 'io.bolsi.app',
       adaptiveIcon: {
         foregroundImage: './assets/icon.png',
         backgroundColor: '#0F0F1A',
