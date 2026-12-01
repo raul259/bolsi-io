@@ -112,7 +112,12 @@ export default function HistoryScreen() {
           placeholderTextColor={COLORS.textMuted}
         />
         {search.length > 0 && (
-          <TouchableOpacity onPress={() => setSearch('')}>
+          <TouchableOpacity
+            onPress={() => setSearch('')}
+            accessibilityRole="button"
+            accessibilityLabel="Borrar busqueda"
+            hitSlop={12}
+          >
             <Ionicons name="close-circle" size={16} color={COLORS.textMuted} />
           </TouchableOpacity>
         )}
@@ -161,7 +166,7 @@ export default function HistoryScreen() {
               onPress={() => setSelectedCategoryId(active ? null : item.id)}
             >
               <View style={[styles.catDot, { backgroundColor: active ? item.color : COLORS.textMuted + '60' }]} />
-              <Text style={[styles.catChipText, active && { color: item.color, fontWeight: '600' }]}>
+              <Text style={[styles.catChipText, active && { color: item.color, fontWeight: FONTS.weights.semibold }]}>
                 {item.name}
               </Text>
             </TouchableOpacity>
@@ -216,11 +221,11 @@ function makeStyles(C: ColorScheme) {
       paddingTop: SPACING.xs,
       paddingBottom: SPACING.sm,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: '800' },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
     subtitle: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginTop: 2 },
     totalBox: { alignItems: 'flex-end' },
     totalLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
-    totalAmount: { color: C.primary, fontSize: FONTS.sizes.xl, fontWeight: '800' },
+    totalAmount: { color: C.primary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy },
 
     searchRow: {
       flexDirection: 'row',
@@ -267,7 +272,7 @@ function makeStyles(C: ColorScheme) {
     monthChipShort: {
       color: C.textSecondary,
       fontSize: FONTS.sizes.sm,
-      fontWeight: '600',
+      fontWeight: FONTS.weights.semibold,
       textTransform: 'capitalize',
     },
     monthChipYear: {
@@ -313,12 +318,12 @@ function makeStyles(C: ColorScheme) {
     sectionDate: {
       color: C.textSecondary,
       fontSize: FONTS.sizes.sm,
-      fontWeight: '700',
+      fontWeight: FONTS.weights.bold,
     },
     sectionTotal: {
       color: C.textMuted,
       fontSize: FONTS.sizes.xs,
-      fontWeight: '600',
+      fontWeight: FONTS.weights.semibold,
     },
 
     emptyBox: {
@@ -328,7 +333,7 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: SPACING.xxl,
       gap: SPACING.sm,
     },
-    emptyTitle: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: '700' },
+    emptyTitle: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
     emptySubtext: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center' },
   });
 }

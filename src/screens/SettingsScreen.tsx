@@ -5,7 +5,6 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   Switch,
   Share,
   Modal,
@@ -13,6 +12,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { appAlert } from '../components/AppAlert';
+import Button from '../components/Button';
 import { logger, ErrorLog } from '../utils/logger';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { scheduleExpenseReminder, cancelExpenseReminder } from '../utils/notifications';
@@ -22,7 +23,7 @@ import { useNavigation, NavigationProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useHouseholdStore } from '../store/householdStore';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 import { useThemeStore } from '../store/themeStore';
 import { useSettingsStore } from '../store/settingsStore';
@@ -70,12 +71,12 @@ export default function SettingsScreen() {
 
   const handleShareLogs = useCallback(async () => {
     const text = await logger.exportLogs();
-    if (!text) { Alert.alert('Sin logs', 'No hay errores registrados.'); return; }
+    if (!text) { appAlert('Sin logs', 'No hay errores registrados.'); return; }
     await Share.share({ message: text, title: 'Bolsi.io - Logs de error' });
   }, []);
 
   const handleClearLogs = useCallback(() => {
-    Alert.alert('Limpiar logs', '¿Eliminar todos los registros de error?', [
+    appAlert('Limpiar logs', '¿Eliminar todos los registros de error?', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Limpiar',
@@ -92,7 +93,7 @@ export default function SettingsScreen() {
 
   const handleExportCSV = async () => {
     if (expenses.length === 0) {
-      Alert.alert('Sin datos', 'No hay gastos para exportar.');
+      appAlert('Sin datos', 'No hay gastos para exportar.');
       return;
     }
     const header = 'Fecha,Descripcion,Categoria,Importe,Recurrente\n';
@@ -105,13 +106,13 @@ export default function SettingsScreen() {
         title: 'Bolsi.io - Exportar datos',
       });
     } catch {
-      Alert.alert('Error', 'No se pudo compartir el archivo.');
+      appAlert('Error', 'No se pudo compartir el archivo.');
     }
   };
 
   const handleResetData = () => {
     if (resettingRef.current) return;
-    Alert.alert(
+    appAlert(
       'Borrar todos los datos',
       `Se eliminaran ${expenses.length} gastos, ${budgets.length} presupuestos y ${vehicles.length} vehiculos. Esta accion no se puede deshacer.`,
       [
@@ -126,7 +127,7 @@ export default function SettingsScreen() {
             resetBudgets();
             resetVehicles();
             resettingRef.current = false;
-            Alert.alert('Listo', 'Todos los datos han sido eliminados.');
+            appAlert('Listo', 'Todos los datos han sido eliminados.');
           },
         },
       ]
@@ -227,13 +228,18 @@ export default function SettingsScreen() {
     setShowImportModal(false);
     setImportText('');
     setImportPreview(null);
-    Alert.alert('Importación completada', `Se importaron ${toImport.length} gastos correctamente.`);
+    appAlert('Importación completada', `Se importaron ${toImport.length} gastos correctamente.`);
   };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Volver"
+          hitSlop={8}
+        >
           <Ionicons name="arrow-back" size={24} color={COLORS.textSecondary} />
         </TouchableOpacity>
         <Text style={styles.title}>Ajustes</Text>
@@ -380,7 +386,7 @@ export default function SettingsScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.settingsItem}
-            onPress={() => Alert.alert('Bolsi.io', 'Desarrollada con React Native + Expo\nControl de gastos personales con presupuestos, graficas y seguimiento de vehiculo.')}
+            onPress={() => appAlert('Bolsi.io', 'Desarrollada con React Native + Expo\nControl de gastos personales con presupuestos, graficas y seguimiento de vehiculo.')}
           >
             <Ionicons name="code-slash-outline" size={20} color={COLORS.textSecondary} />
             <Text style={styles.settingsLabel}>Tecnologias</Text>
@@ -423,7 +429,12 @@ export default function SettingsScreen() {
         >
           <View style={styles.importSheet}>
             <View style={styles.importHeader}>
-              <TouchableOpacity onPress={() => { setShowImportModal(false); setImportText(''); setImportPreview(null); }}>
+              <TouchableOpacity
+                onPress={() => { setShowImportModal(false); setImportText(''); setImportPreview(null); }}
+                accessibilityRole="button"
+                accessibilityLabel="Cerrar"
+                hitSlop={8}
+              >
                 <Ionicons name="close" size={24} color={COLORS.textSecondary} />
               </TouchableOpacity>
               <Text style={styles.importTitle}>Importar datos CSV</Text>
@@ -498,15 +509,30 @@ export default function SettingsScreen() {
       <Modal visible={showLogsModal} transparent={false} animationType="slide">
         <SafeAreaView style={styles.container} edges={['top']}>
           <View style={styles.header}>
-            <TouchableOpacity onPress={() => setShowLogsModal(false)}>
+            <TouchableOpacity
+              onPress={() => setShowLogsModal(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Volver"
+              hitSlop={8}
+            >
               <Ionicons name="arrow-back" size={24} color={COLORS.textSecondary} />
             </TouchableOpacity>
             <Text style={styles.title}>Logs de error</Text>
             <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
-              <TouchableOpacity onPress={handleShareLogs}>
+              <TouchableOpacity
+                onPress={handleShareLogs}
+                accessibilityRole="button"
+                accessibilityLabel="Compartir logs"
+                hitSlop={8}
+              >
                 <Ionicons name="share-outline" size={22} color={COLORS.primary} />
               </TouchableOpacity>
-              <TouchableOpacity onPress={handleClearLogs}>
+              <TouchableOpacity
+                onPress={handleClearLogs}
+                accessibilityRole="button"
+                accessibilityLabel="Borrar logs"
+                hitSlop={8}
+              >
                 <Ionicons name="trash-outline" size={22} color={COLORS.danger} />
               </TouchableOpacity>
             </View>
@@ -544,7 +570,7 @@ export default function SettingsScreen() {
           <View style={styles.modalBox}>
             <View style={styles.modalIconRow}>
               <View style={styles.appIconBox}>
-                <Ionicons name="wallet" size={36} color="#fff" />
+                <Ionicons name="wallet" size={36} color={COLORS.onPrimary} />
               </View>
             </View>
             <Text style={styles.appName}>Bolsi.io</Text>
@@ -571,9 +597,7 @@ export default function SettingsScreen() {
                 <Text style={styles.modalStatLabel}>Presupuestos activos</Text>
               </View>
             </View>
-            <TouchableOpacity style={styles.modalCloseBtn} onPress={() => setShowAboutModal(false)}>
-              <Text style={styles.modalCloseBtnText}>Cerrar</Text>
-            </TouchableOpacity>
+            <Button title="Cerrar" onPress={() => setShowAboutModal(false)} />
           </View>
         </View>
       </Modal>
@@ -591,7 +615,7 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: SPACING.sm,
       gap: SPACING.sm,
     },
-    title: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: '800', textAlign: 'center' },
+    title: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy, textAlign: 'center' },
     statsCard: {
       backgroundColor: C.bgCard,
       borderRadius: BORDER_RADIUS.xl,
@@ -601,14 +625,11 @@ function makeStyles(C: ColorScheme) {
     statsTitle: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginBottom: SPACING.sm },
     statsRow: { flexDirection: 'row', justifyContent: 'space-around' },
     statItem: { alignItems: 'center', gap: 4 },
-    statValue: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: '800' },
+    statValue: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy },
     statLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
     sectionTitle: {
-      color: C.textMuted,
-      fontSize: FONTS.sizes.xs,
-      fontWeight: '700',
-      textTransform: 'uppercase',
-      letterSpacing: 1,
+      ...LABEL_TEXT,
+      color: C.textSecondary,
       marginBottom: SPACING.xs,
       marginTop: SPACING.md,
     },
@@ -636,7 +657,7 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
-    dangerText: { color: C.danger, fontSize: FONTS.sizes.md, fontWeight: '600' },
+    dangerText: { color: C.danger, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.semibold },
     dangerSubText: { color: C.danger + 'AA', fontSize: FONTS.sizes.xs, marginTop: 1 },
     importSheet: { flex: 1, backgroundColor: C.bg },
     importHeader: {
@@ -647,14 +668,11 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
-    importTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: '700' },
-    importConfirmText: { color: C.primary, fontWeight: '700', fontSize: FONTS.sizes.md },
+    importTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
+    importConfirmText: { color: C.primary, fontWeight: FONTS.weights.bold, fontSize: FONTS.sizes.md },
     importLabel: {
+      ...LABEL_TEXT,
       color: C.textSecondary,
-      fontSize: FONTS.sizes.sm,
-      fontWeight: '600',
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
       marginBottom: SPACING.xs,
     },
     importFormatBox: {
@@ -697,10 +715,10 @@ function makeStyles(C: ColorScheme) {
       borderColor: C.border,
     },
     importPreviewRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
-    importPreviewText: { fontSize: FONTS.sizes.sm, fontWeight: '600' },
+    importPreviewText: { fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
     modalOverlay: {
       flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.5)',
+      backgroundColor: C.overlay,
       justifyContent: 'center',
       padding: SPACING.lg,
     },
@@ -719,28 +737,21 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    appName: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: '800', marginBottom: 2 },
+    appName: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy, marginBottom: 2 },
     appVersion: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginBottom: SPACING.xs },
     appLastUpdate: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginBottom: SPACING.md, opacity: 0.7 },
     appDesc: { color: C.textSecondary, fontSize: FONTS.sizes.sm, textAlign: 'center', lineHeight: 20, marginBottom: SPACING.md },
     modalStats: { flexDirection: 'row', gap: SPACING.lg, marginBottom: SPACING.lg },
     modalStat: { alignItems: 'center' },
-    modalStatValue: { color: C.primary, fontSize: FONTS.sizes.xxl, fontWeight: '800' },
+    modalStatValue: { color: C.primary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
     modalStatLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
-    modalCloseBtn: {
-      backgroundColor: C.primary,
-      borderRadius: BORDER_RADIUS.full,
-      paddingHorizontal: SPACING.xl,
-      paddingVertical: SPACING.sm,
-    },
-    modalCloseBtnText: { color: '#fff', fontWeight: '700', fontSize: FONTS.sizes.md },
     syncActiveBadge: {
       flexDirection: 'row', alignItems: 'center', gap: 4,
       backgroundColor: C.success + '22', borderRadius: BORDER_RADIUS.full,
       paddingHorizontal: SPACING.sm, paddingVertical: 3, marginRight: 4,
     },
     syncDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.success },
-    syncBadgeText: { color: C.success, fontSize: FONTS.sizes.xs, fontWeight: '700' },
+    syncBadgeText: { color: C.success, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.bold },
     logEntry: {
       backgroundColor: C.bgCard,
       borderRadius: BORDER_RADIUS.md,
@@ -748,9 +759,9 @@ function makeStyles(C: ColorScheme) {
       marginBottom: SPACING.sm,
       borderLeftWidth: 3,
     },
-    logLevel: { fontSize: FONTS.sizes.xs, fontWeight: '700' },
+    logLevel: { fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.bold },
     logTime: { fontSize: FONTS.sizes.xs, color: C.textMuted },
     logMessage: { color: C.textPrimary, fontSize: FONTS.sizes.sm, marginTop: 2 },
-    logStack: { color: C.textMuted, fontSize: 10, fontFamily: 'monospace', marginTop: 4, lineHeight: 14 },
+    logStack: { color: C.textMuted, fontSize: FONTS.sizes.xs, fontFamily: 'monospace', marginTop: 4, lineHeight: 14 },
   });
 }

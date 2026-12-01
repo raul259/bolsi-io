@@ -63,14 +63,14 @@ export default function ChartsScreen() {
         othersTotal += amount;
       } else {
         const cat = getCategoryById(categoryId);
-        main.push({ value: amount, color: cat?.color ?? '#888', label: cat?.name ?? categoryId, categoryId });
+        main.push({ value: amount, color: cat?.color ?? COLORS.textMuted, label: cat?.name ?? categoryId, categoryId });
       }
     }
     if (othersTotal > 0) {
-      main.push({ value: othersTotal, color: '#9CA3AF', label: 'Otros', categoryId: '__others__' });
+      main.push({ value: othersTotal, color: COLORS.textMuted, label: 'Otros', categoryId: '__others__' });
     }
     return main;
-  }, [summary]);
+  }, [summary, COLORS.textMuted]);
 
   const barData = useMemo(() => {
     if (period === 'mes') {
@@ -236,7 +236,7 @@ function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: C.bg },
     header: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: '800' },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
     periodRow: {
       flexDirection: 'row',
       paddingHorizontal: SPACING.md,
@@ -254,7 +254,7 @@ function makeStyles(C: ColorScheme) {
     },
     periodChipActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
     periodText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    periodTextActive: { color: C.primary, fontWeight: '700' },
+    periodTextActive: { color: C.primary, fontWeight: FONTS.weights.bold },
     card: {
       backgroundColor: C.bgCard,
       borderRadius: BORDER_RADIUS.lg,
@@ -265,15 +265,15 @@ function makeStyles(C: ColorScheme) {
     cardTitle: {
       color: C.textPrimary,
       fontSize: FONTS.sizes.md,
-      fontWeight: '700',
+      fontWeight: FONTS.weights.bold,
       marginBottom: SPACING.md,
       textTransform: 'capitalize',
     },
     noData: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg },
-    axisLabel: { color: C.textMuted, fontSize: 10 },
+    axisLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
     pieContainer: { alignItems: 'center', marginBottom: SPACING.md },
     pieCenter: { alignItems: 'center' },
-    pieCenterAmount: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: '800' },
+    pieCenterAmount: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.heavy },
     pieCenterLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, textAlign: 'center' },
     legend: { gap: SPACING.xs },
     legendItem: {
@@ -284,7 +284,7 @@ function makeStyles(C: ColorScheme) {
     },
     legendDot: { width: 10, height: 10, borderRadius: 5 },
     legendLabel: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    legendAmount: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: '600', marginRight: 8 },
+    legendAmount: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold, marginRight: 8 },
     legendPercent: { color: C.textMuted, fontSize: FONTS.sizes.xs, width: 36, textAlign: 'right' },
     topItem: {
       flexDirection: 'row',
@@ -303,6 +303,6 @@ function makeStyles(C: ColorScheme) {
       overflow: 'hidden',
     },
     topBar: { height: 6, borderRadius: 3 },
-    topAmount: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: '600', width: 70, textAlign: 'right' },
+    topAmount: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold, width: 70, textAlign: 'right' },
   });
 }

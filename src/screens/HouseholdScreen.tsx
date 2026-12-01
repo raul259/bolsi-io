@@ -1,13 +1,15 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, TextInput,
-  ScrollView, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Clipboard, Share,
+  ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, Clipboard, Share,
 } from 'react-native';
+import { appAlert } from '../components/AppAlert';
+import Button from '../components/Button';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 import { useHouseholdStore } from '../store/householdStore';
 import { useExpenseStore } from '../store/expenseStore';
@@ -16,6 +18,7 @@ import { useVehicleStore } from '../store/vehicleStore';
 import { useAccountStore } from '../store/accountStore';
 import { logger } from '../utils/logger';
 
+// Colores de avatar por miembro: son identificativos, no dependen del tema
 const AVATAR_PALETTE = ['#6C63FF', '#F59E0B', '#22C55E', '#06B6D4', '#EF4444', '#8B5CF6', '#EC4899'];
 
 function avatarColorFor(uid: string): string {
@@ -45,11 +48,11 @@ export default function HouseholdScreen() {
 
   const handleSaveName = () => {
     setDeviceName(nameInput.trim() || 'Mi movil');
-    Alert.alert('Guardado', 'Nombre del dispositivo actualizado.');
+    appAlert('Guardado', 'Nombre del dispositivo actualizado.');
   };
 
   const handleCreate = async () => {
-    Alert.alert(
+    appAlert(
       'Crear hogar compartido',
       `Se compartiran ${expenses.length} gastos, ${budgets.length} presupuestos, ${vehicles.length} vehiculos y ${useAccountStore.getState().entries.length} entradas del libro de cuentas. ¿Continuar?`,
       [
@@ -67,15 +70,17 @@ export default function HouseholdScreen() {
                 accountEntries: useAccountStore.getState().entries,
               });
               if (mountedRef.current) {
-                Alert.alert(
+                appAlert(
                   '¡Hogar creado!',
-                  `Tu codigo es:\n\n${code}\n\nCompartelo con tu pareja para que se una.`
+                  'Comparte este codigo con tu pareja para que se una al hogar.',
+                  undefined,
+                  { highlight: code }
                 );
               }
             } catch (e) {
               logger.error('[Hogar] createHousehold failed', e instanceof Error ? e : new Error(String(e)), 'HouseholdScreen');
               if (mountedRef.current) {
-                Alert.alert('Error', 'No se pudo crear el hogar. Comprueba tu conexion.');
+                appAlert('Error', 'No se pudo crear el hogar. Comprueba tu conexion.');
               }
             } finally {
               if (mountedRef.current) setLoading(false);
@@ -88,7 +93,7 @@ export default function HouseholdScreen() {
 
   const handleJoin = async () => {
     if (joinCode.trim().length < 6) {
-      Alert.alert('Codigo invalido', 'El codigo debe tener 6 caracteres.');
+      appAlert('Codigo invalido', 'El codigo debe tener 6 caracteres.');
       return;
     }
     setLoading(true);
@@ -96,16 +101,16 @@ export default function HouseholdScreen() {
       const result = await joinHousehold(joinCode);
       if (!mountedRef.current) return;
       if (!result.success) {
-        Alert.alert('Error', result.error ?? 'Codigo no encontrado.');
+        appAlert('Error', result.error ?? 'Codigo no encontrado.');
         return;
       }
       // useFirestoreSync trae los datos del hogar (y sube los locales) al activarse householdCode
       setMode('menu');
-      Alert.alert('¡Unido al hogar!', 'Los datos compartidos se sincronizan cada pocos segundos.');
+      appAlert('¡Unido al hogar!', 'Los datos compartidos se sincronizan cada pocos segundos.');
     } catch (e) {
       logger.error('[Hogar] joinHousehold failed', e instanceof Error ? e : new Error(String(e)), 'HouseholdScreen');
       if (mountedRef.current) {
-        Alert.alert('Error', 'No se pudo unir al hogar. Comprueba tu conexion.');
+        appAlert('Error', 'No se pudo unir al hogar. Comprueba tu conexion.');
       }
     } finally {
       if (mountedRef.current) setLoading(false);
@@ -113,7 +118,7 @@ export default function HouseholdScreen() {
   };
 
   const handleLeave = () => {
-    Alert.alert(
+    appAlert(
       'Salir del hogar',
       'Los datos compartidos se borrarán de este dispositivo. Esta acción no afecta al otro dispositivo.',
       [
@@ -136,7 +141,12 @@ export default function HouseholdScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Volver"
+          hitSlop={8}
+        >
           <Ionicons name="arrow-back" size={24} color={COLORS.textSecondary} />
         </TouchableOpacity>
         <Text style={styles.title}>Hogar compartido</Text>
@@ -159,9 +169,7 @@ export default function HouseholdScreen() {
                 placeholderTextColor={COLORS.textMuted}
                 maxLength={20}
               />
-              <TouchableOpacity style={styles.saveNameBtn} onPress={handleSaveName}>
-                <Text style={styles.saveNameText}>Guardar</Text>
-              </TouchableOpacity>
+              <Button title="Guardar" size="sm" onPress={handleSaveName} />
             </View>
           </View>
 
@@ -181,14 +189,16 @@ export default function HouseholdScreen() {
                 <TouchableOpacity
                   activeOpacity={0.85}
                   style={styles.codeChip}
+                  accessibilityRole="button"
+                  accessibilityLabel="Copiar código del hogar"
                   onPress={() => {
                     Clipboard.setString(householdCode!);
-                    Alert.alert('Copiado', `Codigo "${householdCode}" copiado al portapapeles.`);
+                    appAlert('Copiado', `Codigo "${householdCode}" copiado al portapapeles.`);
                   }}
                 >
                   <Text style={styles.activeCode}>{householdCode}</Text>
                   <View style={styles.codeChipHint}>
-                    <Ionicons name="copy-outline" size={14} color="#fff" />
+                    <Ionicons name="copy-outline" size={14} color={COLORS.onPrimary} />
                     <Text style={styles.codeChipHintText}>Toca para copiar</Text>
                   </View>
                 </TouchableOpacity>
@@ -224,26 +234,26 @@ export default function HouseholdScreen() {
                 <Ionicons name="information-circle-outline" size={20} color={COLORS.info} />
                 <Text style={styles.infoText}>
                   Tu pareja debe ir a{' '}
-                  <Text style={{ fontWeight: '700' }}>Ajustes → Hogar compartido → Unirse</Text>
+                  <Text style={{ fontWeight: FONTS.weights.bold }}>Ajustes → Hogar compartido → Unirse</Text>
                   {' '}e introducir el codigo{' '}
-                  <Text style={{ fontWeight: '700', color: COLORS.primary }}>{householdCode}</Text>
+                  <Text style={{ fontWeight: FONTS.weights.bold, color: COLORS.primary }}>{householdCode}</Text>
                 </Text>
               </View>
-              <TouchableOpacity
+              <Button
+                title="Compartir código"
+                icon="share-outline"
+                fullWidth
                 style={styles.shareBtn}
                 onPress={() => Share.share({
                   message: `Únete a mi hogar en Bolsi.io con el código: ${householdCode}\n\nDescarga la app e introduce el código en Ajustes → Hogar compartido → Unirse.`,
                 })}
-              >
-                <Ionicons name="share-outline" size={18} color="#fff" />
-                <Text style={styles.shareBtnText}>Compartir código</Text>
-              </TouchableOpacity>
+              />
             </React.Fragment>
           ) : (
             <React.Fragment key="household-empty">
               <View style={styles.emptyHero}>
                 <View style={[styles.emptyHeroIcon, { backgroundColor: COLORS.primary }]}>
-                  <Ionicons name="home-outline" size={34} color="#fff" />
+                  <Ionicons name="home-outline" size={34} color={COLORS.onPrimary} />
                 </View>
                 <Text style={styles.emptyHeroTitle}>Comparte tus gastos</Text>
                 <Text style={styles.emptyHeroDesc}>
@@ -313,16 +323,13 @@ export default function HouseholdScreen() {
                     autoCorrect={false}
                     autoFocus
                   />
-                  <TouchableOpacity
-                    style={[styles.joinBtn, loading && { opacity: 0.5 }]}
+                  <Button
+                    title="Unirse al hogar"
+                    variant="success"
+                    fullWidth
+                    loading={loading}
                     onPress={handleJoin}
-                    disabled={loading}
-                  >
-                    {loading
-                      ? <ActivityIndicator color="#fff" />
-                      : <Text style={styles.joinBtnText}>Unirse al hogar</Text>
-                    }
-                  </TouchableOpacity>
+                  />
                 </View>
               )}
 
@@ -347,10 +354,9 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row', alignItems: 'center',
       paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, gap: SPACING.sm,
     },
-    title: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: '800', textAlign: 'center' },
+    title: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy, textAlign: 'center' },
     sectionTitle: {
-      color: C.textMuted, fontSize: FONTS.sizes.xs, fontWeight: '700',
-      textTransform: 'uppercase', letterSpacing: 1,
+      ...LABEL_TEXT, color: C.textSecondary,
       marginBottom: SPACING.xs, marginTop: SPACING.md,
     },
     card: {
@@ -359,7 +365,7 @@ function makeStyles(C: ColorScheme) {
     },
     fieldLabel: {
       color: C.textSecondary, fontSize: FONTS.sizes.sm,
-      fontWeight: '600', marginBottom: SPACING.xs,
+      fontWeight: FONTS.weights.semibold, marginBottom: SPACING.xs,
     },
     nameRow: { flexDirection: 'row', gap: SPACING.sm, alignItems: 'center' },
     nameInput: {
@@ -367,11 +373,6 @@ function makeStyles(C: ColorScheme) {
       padding: SPACING.sm + 2, color: C.textPrimary, fontSize: FONTS.sizes.md,
       borderWidth: 1, borderColor: C.border,
     },
-    saveNameBtn: {
-      backgroundColor: C.primary, borderRadius: BORDER_RADIUS.md,
-      paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm + 2,
-    },
-    saveNameText: { color: '#fff', fontWeight: '700', fontSize: FONTS.sizes.sm },
     activeCard: {
       backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl,
       padding: SPACING.md, marginBottom: SPACING.sm,
@@ -381,26 +382,26 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
       marginBottom: SPACING.sm,
     },
-    activeLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, fontWeight: '600' },
+    activeLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.semibold },
     codeChip: {
       backgroundColor: C.primary, borderRadius: BORDER_RADIUS.lg, paddingVertical: SPACING.md,
       alignItems: 'center', marginBottom: SPACING.md,
     },
     activeCode: {
-      color: '#fff', fontSize: FONTS.sizes.xxxl,
-      fontWeight: '800', letterSpacing: 6,
+      color: C.onPrimary, fontSize: FONTS.sizes.xxxl,
+      fontWeight: FONTS.weights.heavy, letterSpacing: 6,
     },
     codeChipHint: {
       flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: SPACING.xs, opacity: 0.85,
     },
-    codeChipHintText: { color: '#fff', fontSize: FONTS.sizes.xs, fontWeight: '600' },
+    codeChipHintText: { color: C.onPrimary, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.semibold },
     syncBadge: {
       flexDirection: 'row', alignItems: 'center', gap: 4,
       backgroundColor: C.success + '22', borderRadius: BORDER_RADIUS.full,
       paddingHorizontal: SPACING.sm, paddingVertical: 4,
     },
     syncDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.success },
-    syncText: { color: C.success, fontSize: FONTS.sizes.xs, fontWeight: '700' },
+    syncText: { color: C.success, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.bold },
     membersBox: {
       backgroundColor: C.bgCardLight, borderRadius: BORDER_RADIUS.md,
       padding: SPACING.sm, marginBottom: SPACING.sm, gap: SPACING.sm,
@@ -411,10 +412,10 @@ function makeStyles(C: ColorScheme) {
       width: 28, height: 28, borderRadius: 14,
       alignItems: 'center', justifyContent: 'center',
     },
-    avatarText: { color: '#fff', fontSize: FONTS.sizes.xs, fontWeight: '800' },
+    avatarText: { color: C.onPrimary, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.heavy },
     memberName: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm },
     meTag: {
-      color: C.primary, fontSize: FONTS.sizes.xs, fontWeight: '700',
+      color: C.primary, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.bold,
       backgroundColor: C.primary + '22', borderRadius: BORDER_RADIUS.full,
       paddingHorizontal: 6, paddingVertical: 1,
     },
@@ -423,13 +424,13 @@ function makeStyles(C: ColorScheme) {
       gap: SPACING.xs, borderWidth: 1, borderColor: C.danger + '44',
       borderRadius: BORDER_RADIUS.md, padding: SPACING.sm,
     },
-    leaveText: { color: C.danger, fontSize: FONTS.sizes.sm, fontWeight: '600' },
+    leaveText: { color: C.danger, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
     emptyHero: { alignItems: 'center', paddingVertical: SPACING.lg, paddingHorizontal: SPACING.md },
     emptyHeroIcon: {
       width: 72, height: 72, borderRadius: 36,
       alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md,
     },
-    emptyHeroTitle: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: '800', marginBottom: SPACING.xs },
+    emptyHeroTitle: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy, marginBottom: SPACING.xs },
     emptyHeroDesc: {
       color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center',
       lineHeight: 20, maxWidth: 280,
@@ -451,29 +452,19 @@ function makeStyles(C: ColorScheme) {
       width: 52, height: 52, borderRadius: BORDER_RADIUS.lg,
       alignItems: 'center', justifyContent: 'center',
     },
-    optionTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '700', marginBottom: 2 },
+    optionTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold, marginBottom: 2 },
     optionDesc: { color: C.textMuted, fontSize: FONTS.sizes.xs, lineHeight: 16 },
     divider: { height: 1, backgroundColor: C.border, marginHorizontal: SPACING.md },
     backLink: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: SPACING.md },
     backLinkText: { color: C.primary, fontSize: FONTS.sizes.sm },
     codeInput: {
       backgroundColor: C.bgCardLight, borderRadius: BORDER_RADIUS.md,
-      padding: SPACING.md, color: C.primary, fontSize: 32, fontWeight: '800',
+      padding: SPACING.md, color: C.primary, fontSize: FONTS.sizes.xxxl, fontWeight: FONTS.weights.heavy,
       borderWidth: 1, borderColor: C.border, textAlign: 'center',
       letterSpacing: 8, marginBottom: SPACING.md,
     },
-    joinBtn: {
-      backgroundColor: C.success, borderRadius: BORDER_RADIUS.full,
-      padding: SPACING.sm + 4, alignItems: 'center',
-    },
-    joinBtnText: { color: '#fff', fontWeight: '700', fontSize: FONTS.sizes.md },
     loadingRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, justifyContent: 'center', marginTop: SPACING.md },
     loadingText: { color: C.textMuted, fontSize: FONTS.sizes.sm },
-    shareBtn: {
-      flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-      gap: SPACING.xs, backgroundColor: C.primary, borderRadius: BORDER_RADIUS.full,
-      padding: SPACING.sm + 4, marginTop: SPACING.sm,
-    },
-    shareBtnText: { color: '#fff', fontWeight: '700', fontSize: FONTS.sizes.md },
+    shareBtn: { marginTop: SPACING.sm },
   });
 }

@@ -1,8 +1,9 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  Alert, Dimensions, Share,
+  Dimensions, Share,
 } from 'react-native';
+import { appAlert } from '../components/AppAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -10,8 +11,9 @@ import { BarChart } from 'react-native-gifted-charts';
 import { format, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import Button from '../components/Button';
 import { useAccountStore } from '../store/accountStore';
 import { getCategoryById } from '../constants/categories';
 import { formatCurrency, formatCompact } from '../utils/formatters';
@@ -26,6 +28,10 @@ const PERIOD_OPTIONS: { value: Period; label: string }[] = [
   { value: 'trimestre', label: '3 meses' },
   { value: 'año', label: '12 meses' },
 ];
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 function groupEntriesByDate(entries: AccountEntry[]): Array<{ label: string; entries: AccountEntry[] }> {
   const today = format(new Date(), 'yyyy-MM-dd');
@@ -102,7 +108,7 @@ export default function AccountScreen() {
   const maxBar = Math.max(...evolution.flatMap((m) => [m.ingresos, m.gastos]), 1);
 
   const handleDelete = useCallback((entry: AccountEntry) => {
-    Alert.alert(
+    appAlert(
       'Eliminar movimiento',
       `¿Eliminar "${entry.description}"?`,
       [
@@ -140,15 +146,20 @@ export default function AccountScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Libro de cuentas</Text>
-        <TouchableOpacity onPress={handleExportCSV} style={styles.exportBtn}>
-          <Ionicons name="download-outline" size={20} color={COLORS.primary} />
-        </TouchableOpacity>
+        <Button
+          title="Exportar"
+          icon="download-outline"
+          variant="secondary"
+          size="sm"
+          onPress={handleExportCSV}
+          accessibilityLabel="Exportar libro de cuentas a CSV"
+        />
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Tarjeta resumen del mes */}
         <View style={styles.balanceCard}>
-          <Text style={styles.balanceLabel}>{format(new Date(), "MMMM yyyy", { locale: es }).toUpperCase()}</Text>
+          <Text style={styles.balanceLabel}>{capitalize(format(new Date(), "MMMM yyyy", { locale: es }))}</Text>
           <Text style={[styles.balanceAmount, { color: balanceColor }]}>
             {balanceSign}{formatCurrency(summary.balance)}
           </Text>
@@ -309,14 +320,14 @@ export default function AccountScreen() {
           style={[styles.fabSide, { backgroundColor: COLORS.danger }]}
           onPress={() => navigation.navigate('AddEntry', { type: 'gasto' })}
         >
-          <Ionicons name="arrow-down" size={20} color="#fff" />
+          <Ionicons name="arrow-down" size={20} color={COLORS.onPrimary} />
           <Text style={styles.fabLabel}>Gasto</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.fabSide, { backgroundColor: COLORS.success }]}
           onPress={() => navigation.navigate('AddEntry', { type: 'ingreso' })}
         >
-          <Ionicons name="arrow-up" size={20} color="#fff" />
+          <Ionicons name="arrow-up" size={20} color={COLORS.onPrimary} />
           <Text style={styles.fabLabel}>Ingreso</Text>
         </TouchableOpacity>
       </View>
@@ -331,24 +342,20 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
       paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: '800' },
-    exportBtn: {
-      backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.full,
-      padding: SPACING.xs + 2, borderWidth: 1, borderColor: C.border,
-    },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
     balanceCard: {
       backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl,
       marginHorizontal: SPACING.md, marginBottom: SPACING.md,
       padding: SPACING.md, alignItems: 'center',
     },
-    balanceLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, fontWeight: '700', letterSpacing: 1.5, marginBottom: 4 },
-    balanceAmount: { fontSize: FONTS.sizes.xxxl, fontWeight: '800', marginBottom: SPACING.md },
+    balanceLabel: { ...LABEL_TEXT, color: C.textMuted, marginBottom: 4 },
+    balanceAmount: { fontSize: FONTS.sizes.xxxl, fontWeight: FONTS.weights.heavy, marginBottom: SPACING.md },
     balanceRow: { flexDirection: 'row', alignItems: 'center', width: '100%' },
     balanceItem: { flex: 1, alignItems: 'center', gap: 2 },
     balanceSep: { width: 1, height: 36, backgroundColor: C.border },
     balanceDot: { width: 8, height: 8, borderRadius: 4 },
     balanceItemLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
-    balanceItemAmount: { fontSize: FONTS.sizes.md, fontWeight: '700' },
+    balanceItemAmount: { fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
     periodRow: {
       flexDirection: 'row', paddingHorizontal: SPACING.md, gap: SPACING.xs, marginBottom: SPACING.md,
     },
@@ -358,31 +365,30 @@ function makeStyles(C: ColorScheme) {
     },
     periodChipActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
     periodText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    periodTextActive: { color: C.primary, fontWeight: '700' },
+    periodTextActive: { color: C.primary, fontWeight: FONTS.weights.bold },
     card: {
       backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.lg,
       padding: SPACING.md, marginHorizontal: SPACING.md, marginBottom: SPACING.md,
     },
-    cardTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '700', marginBottom: SPACING.sm },
+    cardTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold, marginBottom: SPACING.sm },
     chartLegend: { flexDirection: 'row', gap: SPACING.md, marginBottom: SPACING.sm },
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     legendDot: { width: 8, height: 8, borderRadius: 4 },
     legendText: { color: C.textMuted, fontSize: FONTS.sizes.xs },
     noData: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg },
-    axisLabel: { color: C.textMuted, fontSize: 10 },
+    axisLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
     evolutionRow: { flexDirection: 'row', gap: SPACING.md, paddingBottom: SPACING.xs },
     evolutionItem: { alignItems: 'center', minWidth: 64 },
-    evolutionBalance: { fontSize: FONTS.sizes.sm, fontWeight: '700' },
+    evolutionBalance: { fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.bold },
     evolutionLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 2 },
     listHeader: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
       paddingHorizontal: SPACING.md, marginBottom: SPACING.xs,
     },
-    listTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '700' },
+    listTitle: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
     listCount: { color: C.textMuted, fontSize: FONTS.sizes.sm },
     dateSectionLabel: {
-      color: C.textMuted, fontSize: FONTS.sizes.xs, fontWeight: '700',
-      textTransform: 'uppercase', letterSpacing: 1,
+      ...LABEL_TEXT, color: C.textMuted,
       paddingHorizontal: SPACING.md, marginTop: SPACING.sm, marginBottom: SPACING.xs,
     },
     entryRow: {
@@ -395,11 +401,11 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center', justifyContent: 'center',
     },
     entryInfo: { flex: 1 },
-    entryDesc: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '600' },
+    entryDesc: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.semibold },
     entryCat: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 1 },
-    entryAmount: { fontSize: FONTS.sizes.md, fontWeight: '800' },
+    entryAmount: { fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.heavy },
     emptyState: { alignItems: 'center', paddingVertical: SPACING.xxl, gap: SPACING.sm },
-    emptyTitle: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: '700' },
+    emptyTitle: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
     emptyText: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingHorizontal: SPACING.xl },
     fabContainer: {
       position: 'absolute', bottom: SPACING.lg, right: SPACING.md,
@@ -412,6 +418,6 @@ function makeStyles(C: ColorScheme) {
       shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.3, shadowRadius: 6, elevation: 8,
     },
-    fabLabel: { color: '#fff', fontWeight: '700', fontSize: FONTS.sizes.sm },
+    fabLabel: { color: C.onPrimary, fontWeight: FONTS.weights.bold, fontSize: FONTS.sizes.sm },
   });
 }

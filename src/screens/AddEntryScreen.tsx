@@ -8,11 +8,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { format, parse, isValid } from 'date-fns';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
+import Button from '../components/Button';
 import { useColors } from '../hooks/useColors';
 import { CATEGORIES, INCOME_CATEGORIES } from '../constants/categories';
 import { useAccountStore } from '../store/accountStore';
 import { AccountEntryType, PaymentMethod, RecurrenceType } from '../types';
+
+// Tamaños de los importes grandes (fuera de la escala de FONTS)
+const AMOUNT_SIZE = 52;
+const AMOUNT_SIZE_MEDIUM = 42;
+const AMOUNT_SIZE_SMALL = 32;
+const AMOUNT_SIGN_SIZE = 40;
+const CURRENCY_SIZE = 32;
 
 const RECURRENCE_OPTIONS: { value: RecurrenceType; label: string }[] = [
   { value: 'ninguna', label: 'Sin repeticion' },
@@ -113,17 +121,22 @@ export default function AddEntryScreen() {
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: accentColor + '44' }]}>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar"
+            hitSlop={8}
+          >
             <Ionicons name="close" size={26} color={COLORS.textSecondary} />
           </TouchableOpacity>
           <Text style={styles.title}>{editEntry ? 'Editar movimiento' : 'Nuevo movimiento'}</Text>
-          <TouchableOpacity
-            style={[styles.saveBtn, { backgroundColor: accentColor }, !canSave && styles.saveBtnDisabled]}
+          <Button
+            title="Guardar"
+            size="sm"
+            variant={entryType === 'ingreso' ? 'success' : 'danger'}
             onPress={handleSave}
             disabled={!canSave}
-          >
-            <Text style={styles.saveBtnText}>Guardar</Text>
-          </TouchableOpacity>
+          />
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -135,8 +148,8 @@ export default function AddEntryScreen() {
                 onPress={() => handleTypeChange('ingreso')}
               >
                 <Ionicons name="arrow-up-circle-outline" size={18}
-                  color={entryType === 'ingreso' ? '#fff' : COLORS.textMuted} />
-                <Text style={[styles.typeBtnText, entryType === 'ingreso' && { color: '#fff', fontWeight: '700' }]}>
+                  color={entryType === 'ingreso' ? COLORS.onPrimary : COLORS.textMuted} />
+                <Text style={[styles.typeBtnText, entryType === 'ingreso' && { color: COLORS.onPrimary, fontWeight: FONTS.weights.bold }]}>
                   Ingreso
                 </Text>
               </TouchableOpacity>
@@ -145,8 +158,8 @@ export default function AddEntryScreen() {
                 onPress={() => handleTypeChange('gasto')}
               >
                 <Ionicons name="arrow-down-circle-outline" size={18}
-                  color={entryType === 'gasto' ? '#fff' : COLORS.textMuted} />
-                <Text style={[styles.typeBtnText, entryType === 'gasto' && { color: '#fff', fontWeight: '700' }]}>
+                  color={entryType === 'gasto' ? COLORS.onPrimary : COLORS.textMuted} />
+                <Text style={[styles.typeBtnText, entryType === 'gasto' && { color: COLORS.onPrimary, fontWeight: FONTS.weights.bold }]}>
                   Gasto
                 </Text>
               </TouchableOpacity>
@@ -161,7 +174,7 @@ export default function AddEntryScreen() {
             <TextInput
               style={[
                 styles.amountInput,
-                { color: accentColor, fontSize: amount.length > 9 ? 32 : amount.length > 6 ? 42 : 52 },
+                { color: accentColor, fontSize: amount.length > 9 ? AMOUNT_SIZE_SMALL : amount.length > 6 ? AMOUNT_SIZE_MEDIUM : AMOUNT_SIZE },
               ]}
               value={amount}
               onChangeText={handleAmountChange}
@@ -203,11 +216,11 @@ export default function AddEntryScreen() {
                   <Ionicons
                     name={cat.icon as any}
                     size={15}
-                    color={selectedCategoryId === cat.id ? '#fff' : COLORS.textSecondary}
+                    color={selectedCategoryId === cat.id ? COLORS.onPrimary : COLORS.textSecondary}
                   />
                   <Text style={[
                     styles.categoryChipText,
-                    selectedCategoryId === cat.id && { color: '#fff' },
+                    selectedCategoryId === cat.id && { color: COLORS.onPrimary },
                   ]}>
                     {cat.name}
                   </Text>
@@ -277,7 +290,7 @@ export default function AddEntryScreen() {
                   />
                   <Text style={[
                     styles.paymentText,
-                    paymentMethod === pm.value && { color: accentColor, fontWeight: '600' },
+                    paymentMethod === pm.value && { color: accentColor, fontWeight: FONTS.weights.semibold },
                   ]}>
                     {pm.label}
                   </Text>
@@ -301,7 +314,7 @@ export default function AddEntryScreen() {
                 >
                   <Text style={[
                     styles.recurrenceText,
-                    recurrence === opt.value && { color: accentColor, fontWeight: '600' },
+                    recurrence === opt.value && { color: accentColor, fontWeight: FONTS.weights.semibold },
                   ]}>
                     {opt.label}
                   </Text>
@@ -339,13 +352,7 @@ function makeStyles(C: ColorScheme) {
       paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
       borderBottomWidth: 1,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: '700' },
-    saveBtn: {
-      borderRadius: BORDER_RADIUS.full,
-      paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs + 2,
-    },
-    saveBtnDisabled: { opacity: 0.4 },
-    saveBtnText: { color: '#fff', fontWeight: '700', fontSize: FONTS.sizes.sm },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
     typeToggle: {
       flexDirection: 'row', gap: SPACING.sm,
       paddingHorizontal: SPACING.md, paddingVertical: SPACING.md,
@@ -361,13 +368,13 @@ function makeStyles(C: ColorScheme) {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
       paddingVertical: SPACING.lg,
     },
-    amountSign: { fontSize: 40, fontWeight: '300', marginRight: 4 },
-    amountInput: { fontWeight: '800', minWidth: 100, textAlign: 'center' },
-    currencySymbol: { fontSize: 32, fontWeight: '300', marginLeft: 6 },
+    amountSign: { fontSize: AMOUNT_SIGN_SIZE, fontWeight: '300', marginRight: 4 },
+    amountInput: { fontWeight: FONTS.weights.heavy, minWidth: 100, textAlign: 'center' },
+    currencySymbol: { fontSize: CURRENCY_SIZE, fontWeight: '300', marginLeft: 6 },
     fieldGroup: { paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
     label: {
-      color: C.textSecondary, fontSize: FONTS.sizes.sm, fontWeight: '600',
-      marginBottom: SPACING.xs, textTransform: 'uppercase', letterSpacing: 0.5,
+      ...LABEL_TEXT, color: C.textSecondary,
+      marginBottom: SPACING.xs,
     },
     input: {
       backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.md,
@@ -382,7 +389,7 @@ function makeStyles(C: ColorScheme) {
       paddingHorizontal: SPACING.sm + 2, paddingVertical: SPACING.xs + 2,
       borderWidth: 1, borderColor: C.border,
     },
-    categoryChipText: { color: C.textSecondary, fontSize: FONTS.sizes.sm - 1 },
+    categoryChipText: { color: C.textSecondary, fontSize: FONTS.sizes.xs },
     subCatChip: {
       backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.full,
       paddingHorizontal: SPACING.sm + 4, paddingVertical: SPACING.xs + 2,

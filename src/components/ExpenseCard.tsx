@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { appAlert } from './AppAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -26,7 +27,7 @@ export default function ExpenseCard({ expense, onDelete, onPress }: Props) {
 
   const handleLongPress = () => {
     if (!onDelete) return;
-    Alert.alert(
+    appAlert(
       'Eliminar gasto',
       `¿Eliminar "${expense.description}"?`,
       [
@@ -41,13 +42,14 @@ export default function ExpenseCard({ expense, onDelete, onPress }: Props) {
       style={styles.card}
       onPress={onPress}
       onLongPress={handleLongPress}
+      accessibilityHint={onDelete ? 'Mantén pulsado para borrar' : undefined}
       activeOpacity={0.8}
     >
-      <View style={[styles.iconBox, { backgroundColor: (category?.color ?? '#888') + '22' }]}>
+      <View style={[styles.iconBox, { backgroundColor: (category?.color ?? COLORS.textMuted) + '22' }]}>
         <Ionicons
           name={(category?.icon ?? 'ellipsis-horizontal') as any}
           size={20}
-          color={category?.color ?? '#888'}
+          color={category?.color ?? COLORS.textMuted}
         />
       </View>
 
@@ -88,11 +90,11 @@ function makeStyles(C: ColorScheme) {
       justifyContent: 'center',
     },
     info: { flex: 1, gap: 2 },
-    description: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '600' },
+    description: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.semibold },
     categoryName: { color: C.textMuted, fontSize: FONTS.sizes.xs },
     recurringBadge: { color: C.primary, fontSize: FONTS.sizes.xs },
     right: { alignItems: 'flex-end', gap: 2 },
-    amount: { color: C.danger, fontSize: FONTS.sizes.md, fontWeight: '700' },
+    amount: { color: C.danger, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
     date: { color: C.textMuted, fontSize: FONTS.sizes.xs },
   });
 }

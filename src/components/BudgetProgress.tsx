@@ -79,8 +79,8 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    categoryName: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: '600' },
-    percentText: { fontSize: FONTS.sizes.sm, fontWeight: '700' },
+    categoryName: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
+    percentText: { fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.bold },
     barWrapper: {
       height: 6,
       backgroundColor: C.bgCardLight,

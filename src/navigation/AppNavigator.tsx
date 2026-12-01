@@ -9,7 +9,7 @@ import { format } from 'date-fns';
 import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { ColorScheme } from '../constants/theme';
+import { ColorScheme, FONTS } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 import { useExpenseStore } from '../store/expenseStore';
 import { useAccountStore } from '../store/accountStore';
@@ -92,6 +92,7 @@ function TabNavigator() {
 }
 
 export default function AppNavigator() {
+  const COLORS = useColors();
   const [showUpdateToast, setShowUpdateToast] = useState(false);
   useFirestoreSync();
 
@@ -132,7 +133,7 @@ export default function AppNavigator() {
   }, []);
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
+    <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Main" component={TabNavigator} />
@@ -165,6 +166,6 @@ function makeStyles(C: ColorScheme, bottomInset: number) {
       paddingBottom: 8 + bottomInset,
       paddingTop: 8,
     },
-    tabLabel: { fontSize: 11 },
+    tabLabel: { fontSize: FONTS.sizes.xs },
   });
 }

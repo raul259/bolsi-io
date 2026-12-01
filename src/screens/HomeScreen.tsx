@@ -24,6 +24,7 @@ import { getCategoryById } from '../constants/categories';
 import BudgetProgress from '../components/BudgetProgress';
 import VehicleAlertBanner from '../components/VehicleAlertBanner';
 import ThemeToggle from '../components/ThemeToggle';
+import FloatingAddButton from '../components/FloatingAddButton';
 
 export default function HomeScreen() {
   const COLORS = useColors();
@@ -96,6 +97,9 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={styles.settingsBtn}
             onPress={() => navigation.navigate('Settings')}
+            accessibilityLabel="Ajustes"
+            accessibilityRole="button"
+            hitSlop={8}
           >
             <Ionicons name="settings-outline" size={22} color={COLORS.textSecondary} />
           </TouchableOpacity>
@@ -234,8 +238,8 @@ export default function HomeScreen() {
                   onPress={() => navigation.navigate('AddExpense', { expenseId: expense.id })}
                   activeOpacity={0.7}
                 >
-                  <View style={[styles.expenseRowIcon, { backgroundColor: (cat?.color ?? '#888') + '22' }]}>
-                    <Ionicons name={(cat?.icon ?? 'ellipsis-horizontal') as any} size={16} color={cat?.color ?? '#888'} />
+                  <View style={[styles.expenseRowIcon, { backgroundColor: (cat?.color ?? COLORS.textMuted) + '22' }]}>
+                    <Ionicons name={(cat?.icon ?? 'ellipsis-horizontal') as any} size={16} color={cat?.color ?? COLORS.textMuted} />
                   </View>
                   <Text style={styles.expenseRowDesc} numberOfLines={1}>{expense.description}</Text>
                   <Text style={styles.expenseRowDate}>
@@ -248,16 +252,21 @@ export default function HomeScreen() {
           )}
         </View>
 
-        <View style={{ height: 100 }} />
+        {/* Deja sitio al botón + flotante para que no tape el último elemento */}
+        <View style={{ height: SPACING.xxl * 2 }} />
       </ScrollView>
 
       {/* FAB - Boton añadir gasto */}
-      <TouchableOpacity style={styles.fab} onPress={handleAddExpense}>
-        <Ionicons name="add" size={30} color="#fff" />
-      </TouchableOpacity>
+      <FloatingAddButton onPress={handleAddExpense} />
     </SafeAreaView>
   );
 }
+
+// Tonos decorativos de la tarjeta resumen (sobre fondo primary)
+const ON_CARD_TEXT_STRONG = 'rgba(255,255,255,0.7)';
+const ON_CARD_TEXT_SOFT = 'rgba(255,255,255,0.65)';
+const ON_CARD_DIVIDER = 'rgba(255,255,255,0.2)';
+const ON_CARD_PANEL = 'rgba(0,0,0,0.15)';
 
 function makeStyles(C: ColorScheme) {
   return StyleSheet.create({
@@ -273,7 +282,7 @@ function makeStyles(C: ColorScheme) {
     monthLabel: {
       color: C.textPrimary,
       fontSize: FONTS.sizes.xl,
-      fontWeight: '700',
+      fontWeight: FONTS.weights.bold,
       textTransform: 'capitalize',
     },
     headerRight: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
@@ -285,24 +294,24 @@ function makeStyles(C: ColorScheme) {
       padding: SPACING.lg,
       marginBottom: SPACING.md,
     },
-    summaryLabel: { color: 'rgba(255,255,255,0.7)', fontSize: FONTS.sizes.sm, marginBottom: 4 },
+    summaryLabel: { color: ON_CARD_TEXT_STRONG, fontSize: FONTS.sizes.sm, marginBottom: 4 },
     summaryAmount: {
-      color: '#fff',
+      color: C.onPrimary,
       fontSize: FONTS.sizes.xxxl,
-      fontWeight: '800',
+      fontWeight: FONTS.weights.heavy,
       marginBottom: SPACING.md,
     },
     summaryRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      backgroundColor: 'rgba(0,0,0,0.15)',
+      backgroundColor: ON_CARD_PANEL,
       borderRadius: BORDER_RADIUS.md,
       padding: SPACING.sm,
     },
     summaryItem: { flex: 1, alignItems: 'center', gap: 2 },
-    summaryItemLabel: { color: 'rgba(255,255,255,0.65)', fontSize: FONTS.sizes.xs },
-    summaryItemValue: { color: '#fff', fontSize: FONTS.sizes.sm, fontWeight: '700' },
-    dividerV: { width: 1, backgroundColor: 'rgba(255,255,255,0.2)' },
+    summaryItemLabel: { color: ON_CARD_TEXT_SOFT, fontSize: FONTS.sizes.xs },
+    summaryItemValue: { color: C.onPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.bold },
+    dividerV: { width: 1, backgroundColor: ON_CARD_DIVIDER },
     section: { marginBottom: SPACING.lg },
     sectionHeader: {
       flexDirection: 'row',
@@ -313,7 +322,7 @@ function makeStyles(C: ColorScheme) {
     sectionTitle: {
       color: C.textPrimary,
       fontSize: FONTS.sizes.lg,
-      fontWeight: '700',
+      fontWeight: FONTS.weights.bold,
       marginBottom: SPACING.sm,
     },
     seeAll: { color: C.primary, fontSize: FONTS.sizes.sm },
@@ -324,7 +333,7 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center',
       gap: SPACING.sm,
     },
-    emptyText: { color: C.textSecondary, fontSize: FONTS.sizes.md, fontWeight: '600' },
+    emptyText: { color: C.textSecondary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.semibold },
     emptySubtext: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center' },
     expenseRow: {
       flexDirection: 'row',
@@ -341,9 +350,9 @@ function makeStyles(C: ColorScheme) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    expenseRowDesc: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: '500' },
+    expenseRowDesc: { flex: 1, color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.medium },
     expenseRowDate: { color: C.textMuted, fontSize: FONTS.sizes.xs },
-    expenseRowAmount: { color: C.danger, fontSize: FONTS.sizes.sm, fontWeight: '700', minWidth: 70, textAlign: 'right' },
+    expenseRowAmount: { color: C.danger, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.bold, minWidth: 70, textAlign: 'right' },
     projectionCard: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -356,25 +365,9 @@ function makeStyles(C: ColorScheme) {
       borderColor: C.info + '33',
     },
     projectionLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flex: 1 },
-    projectionLabel: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: '600' },
+    projectionLabel: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
     projectionSub: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 1 },
-    projectionAmount: { color: C.info, fontSize: FONTS.sizes.md, fontWeight: '800' },
-    fab: {
-      position: 'absolute',
-      bottom: 80,
-      right: 24,
-      width: 60,
-      height: 60,
-      borderRadius: 30,
-      backgroundColor: C.primary,
-      justifyContent: 'center',
-      alignItems: 'center',
-      shadowColor: C.primary,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.5,
-      shadowRadius: 12,
-      elevation: 8,
-    },
+    projectionAmount: { color: C.info, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.heavy },
     budgetAlertsBox: { gap: SPACING.xs, marginBottom: SPACING.sm },
     budgetAlertRow: {
       flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
@@ -383,7 +376,7 @@ function makeStyles(C: ColorScheme) {
     },
     budgetAlertOver: { backgroundColor: C.danger + '12', borderColor: C.danger + '44' },
     budgetAlertWarn: { backgroundColor: C.warning + '12', borderColor: C.warning + '44' },
-    budgetAlertTitle: { fontSize: FONTS.sizes.xs, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+    budgetAlertTitle: { fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.bold },
     budgetAlertDesc: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginTop: 1 },
   });
 }

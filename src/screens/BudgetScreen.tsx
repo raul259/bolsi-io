@@ -7,18 +7,19 @@ import {
   TextInput,
   StyleSheet,
   Modal,
-  Alert,
 } from 'react-native';
+import { appAlert } from '../components/AppAlert';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 import { useBudgetStore } from '../store/budgetStore';
 import { useExpenseStore } from '../store/expenseStore';
 import { CATEGORIES, getCategoryById } from '../constants/categories';
 import { formatCurrency } from '../utils/formatters';
+import Button from '../components/Button';
 import BudgetProgress from '../components/BudgetProgress';
 import FloatingAddButton from '../components/FloatingAddButton';
 
@@ -69,7 +70,12 @@ export default function BudgetScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>Presupuesto</Text>
-        <TouchableOpacity onPress={() => setShowAddModal(true)}>
+        <TouchableOpacity
+          onPress={() => setShowAddModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Añadir presupuesto"
+          hitSlop={8}
+        >
           <Ionicons name="add-circle-outline" size={26} color={COLORS.primary} />
         </TouchableOpacity>
       </View>
@@ -110,10 +116,12 @@ export default function BudgetScreen() {
             <Text style={styles.emptySubtext}>
               Crea presupuestos por categoria para controlar tus gastos
             </Text>
-            <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
-              <Ionicons name="add" size={18} color="#fff" />
-              <Text style={styles.addBtnText}>Crear presupuesto</Text>
-            </TouchableOpacity>
+            <Button
+              title="Crear presupuesto"
+              icon="add"
+              onPress={() => setShowAddModal(true)}
+              style={{ marginTop: SPACING.sm }}
+            />
           </View>
         ) : (
           monthBudgets.map((budget) => {
@@ -127,7 +135,7 @@ export default function BudgetScreen() {
                 <TouchableOpacity
                   style={styles.deleteBudgetBtn}
                   onPress={() =>
-                    Alert.alert(
+                    appAlert(
                       'Eliminar presupuesto',
                       `¿Eliminar el presupuesto de ${category.name}?`,
                       [
@@ -177,12 +185,17 @@ export default function BudgetScreen() {
       <Modal visible={showAddModal} transparent animationType="slide" presentationStyle="pageSheet">
         <View style={[styles.modalSheet, { paddingTop: insets.top }]}>
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => { setShowAddModal(false); setSelectedCategoryId(''); setBudgetAmount(''); setAlertPercent('80'); setErrors({}); }}>
+            <TouchableOpacity
+              onPress={() => { setShowAddModal(false); setSelectedCategoryId(''); setBudgetAmount(''); setAlertPercent('80'); setErrors({}); }}
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar"
+              hitSlop={8}
+            >
               <Ionicons name="close" size={24} color={COLORS.textSecondary} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Nuevo Presupuesto</Text>
             <TouchableOpacity onPress={handleAddBudget}>
-              <Text style={{ color: COLORS.primary, fontWeight: '700', fontSize: FONTS.sizes.md }}>
+              <Text style={{ color: COLORS.primary, fontWeight: FONTS.weights.bold, fontSize: FONTS.sizes.md }}>
                 Guardar
               </Text>
             </TouchableOpacity>
@@ -262,7 +275,7 @@ function makeStyles(C: ColorScheme) {
       paddingHorizontal: SPACING.md,
       paddingVertical: SPACING.sm,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: '800' },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
     globalCard: {
       backgroundColor: C.bgCard,
       borderRadius: BORDER_RADIUS.xl,
@@ -271,26 +284,15 @@ function makeStyles(C: ColorScheme) {
     },
     globalLabel: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginBottom: 4 },
     globalRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: SPACING.sm },
-    globalSpent: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: '800' },
+    globalSpent: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
     globalOf: { color: C.textMuted, fontSize: FONTS.sizes.md },
-    globalBudget: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: '600' },
+    globalBudget: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.semibold },
     globalBarWrapper: { height: 8, backgroundColor: C.bgCardLight, borderRadius: 4, overflow: 'hidden', marginBottom: 6 },
     globalBar: { height: 8, borderRadius: 4 },
     globalPercent: { color: C.textMuted, fontSize: FONTS.sizes.xs },
     emptyBox: { alignItems: 'center', paddingVertical: SPACING.xxl, gap: SPACING.sm },
-    emptyTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: '700' },
+    emptyTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
     emptySubtext: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center' },
-    addBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: SPACING.xs,
-      backgroundColor: C.primary,
-      borderRadius: BORDER_RADIUS.full,
-      paddingHorizontal: SPACING.lg,
-      paddingVertical: SPACING.sm,
-      marginTop: SPACING.sm,
-    },
-    addBtnText: { color: '#fff', fontWeight: '700' },
     deleteBudgetBtn: { alignSelf: 'flex-end', marginTop: 4 },
     deleteBudgetText: { color: C.danger, fontSize: FONTS.sizes.xs },
     noBudgetItem: {
@@ -304,7 +306,7 @@ function makeStyles(C: ColorScheme) {
     },
     catDot: { width: 10, height: 10, borderRadius: 5 },
     catName: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    catAmount: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '700' },
+    catAmount: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
     setBudgetBtn: {
       backgroundColor: C.primary + '22',
       borderRadius: BORDER_RADIUS.full,
@@ -313,7 +315,7 @@ function makeStyles(C: ColorScheme) {
       borderWidth: 1,
       borderColor: C.primary + '44',
     },
-    setBudgetText: { color: C.primary, fontSize: FONTS.sizes.xs, fontWeight: '600' },
+    setBudgetText: { color: C.primary, fontSize: FONTS.sizes.xs, fontWeight: FONTS.weights.semibold },
     modalSheet: { flex: 1, backgroundColor: C.bg },
     modalHeader: {
       flexDirection: 'row',
@@ -323,14 +325,11 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
-    modalTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: '700' },
+    modalTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
     fieldLabel: {
+      ...LABEL_TEXT,
       color: C.textSecondary,
-      fontSize: FONTS.sizes.sm,
-      fontWeight: '600',
       marginBottom: SPACING.xs,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
     },
     input: {
       backgroundColor: C.bgCard,
@@ -364,7 +363,7 @@ function makeStyles(C: ColorScheme) {
     },
     pctChipActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
     pctText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    pctTextActive: { color: C.primary, fontWeight: '700' },
+    pctTextActive: { color: C.primary, fontWeight: FONTS.weights.bold },
     errorText: { color: C.danger, fontSize: FONTS.sizes.xs, marginBottom: SPACING.xs },
   });
 }

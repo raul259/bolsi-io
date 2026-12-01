@@ -17,6 +17,7 @@ import { es } from 'date-fns/locale';
 
 import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import Button from '../components/Button';
 import FloatingAddButton from '../components/FloatingAddButton';
 import { useVehicleStore } from '../store/vehicleStore';
 import { useExpenseStore } from '../store/expenseStore';
@@ -134,10 +135,12 @@ export default function VehicleScreen() {
           <Text style={styles.emptySubtext}>
             Añade tu coche para hacer seguimiento de gasolina, seguro, ITV y mantenimientos
           </Text>
-          <TouchableOpacity style={styles.addVehicleBtn} onPress={() => setShowAddModal(true)}>
-            <Ionicons name="add" size={20} color="#fff" />
-            <Text style={styles.addVehicleBtnText}>Añadir Vehiculo</Text>
-          </TouchableOpacity>
+          <Button
+            title="Añadir Vehiculo"
+            icon="add"
+            onPress={() => setShowAddModal(true)}
+            style={{ marginTop: SPACING.sm }}
+          />
         </View>
         <AddVehicleModal
           visible={showAddModal} form={form} setForm={setForm}
@@ -152,7 +155,12 @@ export default function VehicleScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>Mi Vehiculo</Text>
-        <TouchableOpacity onPress={() => setShowAddModal(true)}>
+        <TouchableOpacity
+          onPress={() => setShowAddModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Añadir vehiculo"
+          hitSlop={8}
+        >
           <Ionicons name="add-circle-outline" size={26} color={COLORS.primary} />
         </TouchableOpacity>
       </View>
@@ -191,7 +199,12 @@ export default function VehicleScreen() {
                   <Text style={styles.vehiclePlate}>{activeVehicle.licensePlate}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 8 }}>
-                  <TouchableOpacity onPress={openEditModal}>
+                  <TouchableOpacity
+                    onPress={openEditModal}
+                    accessibilityRole="button"
+                    accessibilityLabel="Editar vehiculo"
+                    hitSlop={8}
+                  >
                     <Ionicons name="pencil-outline" size={20} color={COLORS.textMuted} />
                   </TouchableOpacity>
                   {activeVehicle.vehicleType === 'moto'
@@ -285,12 +298,13 @@ export default function VehicleScreen() {
               autoFocus
             />
             <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowKmModal(false)}>
-                <Text style={styles.modalCancelText}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalSaveBtn} onPress={handleUpdateKm}>
-                <Text style={styles.modalSaveText}>Guardar</Text>
-              </TouchableOpacity>
+              <Button
+                title="Cancelar"
+                variant="secondary"
+                onPress={() => setShowKmModal(false)}
+                style={{ flex: 1 }}
+              />
+              <Button title="Guardar" onPress={handleUpdateKm} style={{ flex: 1 }} />
             </View>
           </View>
         </View>
@@ -337,12 +351,17 @@ function AddVehicleModal({ visible, form, setForm, onClose, onSave, styles, colo
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
         <View style={styles.modalSheetHeader}>
-          <TouchableOpacity onPress={onClose}>
+          <TouchableOpacity
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar"
+            hitSlop={8}
+          >
             <Ionicons name="close" size={24} color={colors.textSecondary} />
           </TouchableOpacity>
           <Text style={styles.modalTitle}>{title}</Text>
           <TouchableOpacity onPress={onSave}>
-            <Text style={{ color: colors.primary, fontWeight: '700', fontSize: FONTS.sizes.md }}>
+            <Text style={{ color: colors.primary, fontWeight: FONTS.weights.bold, fontSize: FONTS.sizes.md }}>
               Guardar
             </Text>
           </TouchableOpacity>
@@ -419,20 +438,13 @@ function makeStyles(C: ColorScheme) {
       paddingHorizontal: SPACING.md,
       paddingVertical: SPACING.sm,
     },
-    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: '800' },
+    title: { color: C.textPrimary, fontSize: FONTS.sizes.xxl, fontWeight: FONTS.weights.heavy },
     emptyContainer: {
       flex: 1, alignItems: 'center', justifyContent: 'center',
       padding: SPACING.xl, gap: SPACING.md,
     },
-    emptyTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: '700' },
+    emptyTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
     emptySubtext: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center' },
-    addVehicleBtn: {
-      flexDirection: 'row', alignItems: 'center',
-      backgroundColor: C.primary, borderRadius: BORDER_RADIUS.full,
-      paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
-      gap: SPACING.xs, marginTop: SPACING.sm,
-    },
-    addVehicleBtnText: { color: '#fff', fontWeight: '700', fontSize: FONTS.sizes.md },
     vehicleTabs: { flexGrow: 0, maxHeight: 52, marginBottom: SPACING.xs },
     vehicleTab: {
       backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.full,
@@ -441,16 +453,16 @@ function makeStyles(C: ColorScheme) {
     },
     vehicleTabActive: { backgroundColor: C.primary + '22', borderColor: C.primary },
     vehicleTabText: { color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    vehicleTabTextActive: { color: C.primary, fontWeight: '700' },
+    vehicleTabTextActive: { color: C.primary, fontWeight: FONTS.weights.bold },
     vehicleCard: {
       backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl,
       margin: SPACING.md, padding: SPACING.md,
     },
     vehicleCardTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: SPACING.md },
-    vehicleName: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: '800' },
+    vehicleName: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: FONTS.weights.heavy },
     vehicleSubtitle: { color: C.textSecondary, fontSize: FONTS.sizes.sm, marginTop: 2 },
     vehiclePlate: {
-      color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '700',
+      color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold,
       marginTop: 4, backgroundColor: C.bgCardLight,
       paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4,
       alignSelf: 'flex-start', letterSpacing: 2,
@@ -461,16 +473,16 @@ function makeStyles(C: ColorScheme) {
       borderRadius: BORDER_RADIUS.md, padding: SPACING.sm, marginBottom: SPACING.sm,
     },
     vehicleStat: { flex: 1, alignItems: 'center' },
-    vehicleStatValue: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: '700' },
+    vehicleStatValue: { color: C.textPrimary, fontSize: FONTS.sizes.md, fontWeight: FONTS.weights.bold },
     vehicleStatLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
     updateKmBtn: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
       gap: SPACING.xs, borderWidth: 1, borderColor: C.primary,
       borderRadius: BORDER_RADIUS.md, padding: SPACING.xs + 4,
     },
-    updateKmBtnText: { color: C.primary, fontSize: FONTS.sizes.sm, fontWeight: '600' },
+    updateKmBtnText: { color: C.primary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
     section: { paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
-    sectionTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: '700', marginBottom: SPACING.sm },
+    sectionTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold, marginBottom: SPACING.sm },
     alertItem: {
       flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm,
       backgroundColor: C.warning + '15', borderRadius: BORDER_RADIUS.md,
@@ -478,7 +490,7 @@ function makeStyles(C: ColorScheme) {
       marginBottom: SPACING.xs,
     },
     alertItemUrgent: { backgroundColor: C.danger + '15', borderColor: C.danger + '40' },
-    alertTitle: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: '600' },
+    alertTitle: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
     alertSubtext: { color: C.textSecondary, fontSize: FONTS.sizes.xs },
     datesCard: { backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.lg, padding: SPACING.sm },
     dateRow: {
@@ -486,14 +498,14 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: SPACING.xs + 2, borderBottomWidth: 1, borderBottomColor: C.border,
     },
     dateLabel: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm },
-    dateValue: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: '600' },
+    dateValue: { color: C.textPrimary, fontSize: FONTS.sizes.sm, fontWeight: FONTS.weights.semibold },
     modalOverlay: {
-      flex: 1, backgroundColor: 'rgba(0,0,0,0.6)',
+      flex: 1, backgroundColor: C.overlay,
       justifyContent: 'center', padding: SPACING.xl,
     },
     modalBox: { backgroundColor: C.bgCard, borderRadius: BORDER_RADIUS.xl, padding: SPACING.lg },
     modalTitle: {
-      color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: '700',
+      color: C.textPrimary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold,
       textAlign: 'center', marginBottom: SPACING.md,
     },
     modalInput: {
@@ -502,16 +514,6 @@ function makeStyles(C: ColorScheme) {
       borderWidth: 1, borderColor: C.border,
     },
     modalActions: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.md },
-    modalCancelBtn: {
-      flex: 1, padding: SPACING.sm, borderRadius: BORDER_RADIUS.md,
-      borderWidth: 1, borderColor: C.border, alignItems: 'center',
-    },
-    modalCancelText: { color: C.textSecondary },
-    modalSaveBtn: {
-      flex: 1, padding: SPACING.sm, borderRadius: BORDER_RADIUS.md,
-      backgroundColor: C.primary, alignItems: 'center',
-    },
-    modalSaveText: { color: '#fff', fontWeight: '700' },
     modalSheet: { flex: 1, backgroundColor: C.bg },
     modalSheetHeader: {
       flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',

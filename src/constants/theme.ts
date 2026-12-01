@@ -16,12 +16,17 @@ export const DARK_COLORS = {
 
   textPrimary: '#FFFFFF',
   textSecondary: '#A0A0C0',
-  textMuted: '#606080',
+  textMuted: '#8A8AAE',
 
   success: '#22C55E',
   warning: '#F59E0B',
   danger: '#EF4444',
   info: '#06B6D4',
+
+  // Texto/icono sobre fondos primary, success o danger
+  onPrimary: '#FFFFFF',
+  // Fondo semitransparente de los modales
+  overlay: 'rgba(0,0,0,0.6)',
 
   border: '#2A2A45',
 
@@ -52,6 +57,11 @@ export const LIGHT_COLORS = {
   danger: '#EF4444',
   info: '#06B6D4',
 
+  // Texto/icono sobre fondos primary, success o danger
+  onPrimary: '#FFFFFF',
+  // Fondo semitransparente de los modales
+  overlay: 'rgba(0,0,0,0.6)',
+
   border: '#D8D8F0',
 
   gradientPrimary: ['#6C63FF', '#4A44CC'] as string[],
@@ -70,7 +80,7 @@ export const FONTS = {
   medium: 'System',
   bold: 'System',
   sizes: {
-    xs: 11,
+    xs: 12,
     sm: 13,
     md: 15,
     lg: 17,
@@ -78,7 +88,17 @@ export const FONTS = {
     xxl: 24,
     xxxl: 32,
   },
-};
+  weights: {
+    regular: '400',
+    medium: '500',
+    semibold: '600',
+    bold: '700',
+    heavy: '800',
+  },
+} as const;
+
+// Estilo compartido de las etiquetas de seccion (minuscula normal, sin espaciado)
+export const LABEL_TEXT = { fontSize: 13, fontWeight: '600' as const };
 
 export const SPACING = {
   xs: 4,
