@@ -31,7 +31,14 @@ interface ExpenseState {
   seedRecurringForMonth: (month: string) => void;
 }
 
-function checkBudgetAlert(expense: Expense) {
+/**
+ * Avisa si el gasto hace cruzar el umbral de alerta o el 100% del
+ * presupuesto de su categoria. `addedAmount` es lo que este cambio suma a la
+ * categoria en ese mes: el importe entero al crear, o la diferencia al editar.
+ */
+function checkBudgetAlert(expense: Expense, addedAmount: number = expense.amount) {
+  if (addedAmount <= 0) return;
+  if (!useSettingsStore.getState().budgetAlertsEnabled) return;
   // Importación diferida para evitar ciclo de dependencias
   const { useBudgetStore } = require('./budgetStore');
   const budgetStore = useBudgetStore.getState();
@@ -44,7 +51,7 @@ function checkBudgetAlert(expense: Expense) {
     .filter((e) => e.categoryId === expense.categoryId && e.date.startsWith(month))
     .reduce((sum, e) => sum + e.amount, 0);
 
-  const prevSpent = spent - expense.amount;
+  const prevSpent = spent - addedAmount;
   const prevPercent = (prevSpent / budget.amount) * 100;
   const newPercent = (spent / budget.amount) * 100;
 
@@ -81,11 +88,20 @@ export const useExpenseStore = create<ExpenseState>()(
       },
 
       updateExpense: (id, updates) => {
+        const previous = get().expenses.find((e) => e.id === id);
         set((state) => ({
           expenses: state.expenses.map((e) => (e.id === id ? { ...e, ...updates, id } : e)),
         }));
         const updated = get().expenses.find((e) => e.id === id);
-        if (updated) syncSet('expenses', updated);
+        if (!updated) return;
+        syncSet('expenses', updated);
+        // Si sigue en la misma categoria y mes, solo cuenta lo que ha subido;
+        // si ha cambiado de categoria o de mes, cuenta entero en el nuevo.
+        const sameBucket =
+          previous &&
+          previous.categoryId === updated.categoryId &&
+          previous.date.slice(0, 7) === updated.date.slice(0, 7);
+        checkBudgetAlert(updated, sameBucket ? updated.amount - previous.amount : updated.amount);
       },
 
       deleteExpense: (id) => {

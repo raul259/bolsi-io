@@ -14,6 +14,7 @@ import { useColors } from '../hooks/useColors';
 import { useExpenseStore } from '../store/expenseStore';
 import { useAccountStore } from '../store/accountStore';
 import { useFirestoreSync } from '../hooks/useFirestoreSync';
+import { whenHydrated } from '../utils/hydration';
 import UpdateToast from '../components/UpdateToast';
 
 import HomeScreen from '../screens/HomeScreen';
@@ -99,26 +100,12 @@ export default function AppNavigator() {
   // antes, el store aun esta vacio y no se crea ningun recurrente.
   useEffect(() => {
     const currentMonth = format(new Date(), 'yyyy-MM');
-    const whenHydrated = (
-      store: typeof useExpenseStore | typeof useAccountStore,
-      seed: () => void
-    ) => {
-      if (store.persist.hasHydrated()) {
-        seed();
-        return () => {};
-      }
-      return store.persist.onFinishHydration(seed);
-    };
-    const unsubExpenses = whenHydrated(useExpenseStore, () =>
+    whenHydrated(useExpenseStore).then(() =>
       useExpenseStore.getState().seedRecurringForMonth(currentMonth)
     );
-    const unsubAccount = whenHydrated(useAccountStore, () =>
+    whenHydrated(useAccountStore).then(() =>
       useAccountStore.getState().seedRecurringForMonth(currentMonth)
     );
-    return () => {
-      unsubExpenses();
-      unsubAccount();
-    };
   }, []);
 
   // Detectar si esta sesión cargó un update OTA nuevo

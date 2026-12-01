@@ -320,7 +320,7 @@ export default function SettingsScreen() {
             <Ionicons name="car-outline" size={20} color={COLORS.textSecondary} />
             <View style={{ flex: 1 }}>
               <Text style={styles.settingsLabel}>Recordatorios de vehiculo</Text>
-              <Text style={styles.settingsSubLabel}>ITV, seguro y mantenimiento</Text>
+              <Text style={styles.settingsSubLabel}>ITV y seguro: 7 dias antes y el mismo dia</Text>
             </View>
             <Switch
               value={vehicleRemindersEnabled}

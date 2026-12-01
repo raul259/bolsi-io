@@ -9,7 +9,9 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { logger } from './src/utils/logger';
 import UpdateToast from './src/components/UpdateToast';
 import * as Notifications from 'expo-notifications';
-import { requestNotificationPermissions, scheduleExpenseReminder, cancelExpenseReminder } from './src/utils/notifications';
+import { requestNotificationPermissions, scheduleExpenseReminder, cancelExpenseReminder, syncVehicleReminders } from './src/utils/notifications';
+import { useVehicleStore } from './src/store/vehicleStore';
+import { whenHydrated } from './src/utils/hydration';
 import { useSettingsStore } from './src/store/settingsStore';
 import { loadHouseholdCode, initHouseholdAuth } from './src/store/householdStore';
 
@@ -73,14 +75,40 @@ export default function App() {
     loadFonts();
     loadHouseholdCode();
     initHouseholdAuth();
-    requestNotificationPermissions().then(() => {
-      const { expenseReminderEnabled } = useSettingsStore.getState();
-      if (expenseReminderEnabled) {
+    let unsubs: Array<() => void> = [];
+    let unmounted = false;
+    (async () => {
+      await requestNotificationPermissions();
+      // Esperar a los ajustes y vehiculos GUARDADOS: antes de rehidratar,
+      // el store devuelve los valores por defecto (recordatorio activado) y
+      // se reprogramaria un aviso que el usuario habia desactivado.
+      await Promise.all([whenHydrated(useSettingsStore), whenHydrated(useVehicleStore)]);
+      if (unmounted) return;
+
+      if (useSettingsStore.getState().expenseReminderEnabled) {
         scheduleExpenseReminder().catch(() => {});
       } else {
         cancelExpenseReminder().catch(() => {});
       }
-    });
+
+      // Avisos de ITV/seguro: se reprograman al cambiar los vehiculos (aqui o
+      // desde el otro movil del hogar) o el interruptor de Ajustes.
+      const refreshVehicleReminders = () =>
+        syncVehicleReminders(
+          useVehicleStore.getState().vehicles,
+          useSettingsStore.getState().vehicleRemindersEnabled
+        );
+      refreshVehicleReminders();
+      unsubs = [
+        useVehicleStore.subscribe(refreshVehicleReminders),
+        useSettingsStore.subscribe(refreshVehicleReminders),
+      ];
+    })().catch((e) => logger.warn(`[Notif] setup: ${e?.message ?? e}`, 'App'));
+
+    return () => {
+      unmounted = true;
+      unsubs.forEach((u) => u());
+    };
   }, []);
 
   async function loadFonts() {
