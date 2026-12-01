@@ -167,15 +167,8 @@ export default function SettingsScreen() {
     // dd/MM/yyyy o dd-MM-yyyy (Excel español)
     const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
     if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
-    // MM/dd/yyyy (Excel inglés)
-    const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (mdy) {
-      const month = parseInt(mdy[1]);
-      const day = parseInt(mdy[2]);
-      // Si el primer número > 12 es ambigüamente día, tratar como dd/MM
-      if (month > 12) return `${mdy[3]}-${mdy[2].padStart(2, '0')}-${mdy[1].padStart(2, '0')}`;
-      return `${mdy[3]}-${mdy[1].padStart(2, '0')}-${mdy[2].padStart(2, '0')}`;
-    }
+    // (Habia una rama MM/dd/yyyy, pero era inalcanzable: la regex dd/MM de
+    // arriba ya captura cualquier "n/n/aaaa". Se interpreta siempre como dd/MM.)
     return null;
   };
 
@@ -340,7 +333,7 @@ export default function SettingsScreen() {
             <Ionicons name="time-outline" size={20} color={COLORS.textSecondary} />
             <View style={{ flex: 1 }}>
               <Text style={styles.settingsLabel}>Recordatorio de gastos</Text>
-              <Text style={styles.settingsSubLabel}>Aviso cada 5 horas para anotar gastos</Text>
+              <Text style={styles.settingsSubLabel}>Avisa solo si llevas 1h sin anotar un gasto</Text>
             </View>
             <Switch
               value={expenseReminderEnabled}

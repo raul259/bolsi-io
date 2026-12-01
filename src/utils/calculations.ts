@@ -1,4 +1,4 @@
-import { Expense, MonthSummary } from '../types';
+import { Expense } from '../types';
 import { format, getDaysInMonth, getDate, subMonths } from 'date-fns';
 
 // ============================================================

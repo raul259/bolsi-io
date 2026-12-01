@@ -17,7 +17,7 @@ import FloatingAddButton from '../components/FloatingAddButton';
 import { useColors } from '../hooks/useColors';
 import { useExpenseStore } from '../store/expenseStore';
 import { getCategoryById } from '../constants/categories';
-import { formatCurrency, formatCompact } from '../utils/formatters';
+import { formatCompact } from '../utils/formatters';
 import { groupByWeek } from '../utils/calculations';
 import { ChartPeriod } from '../types';
 

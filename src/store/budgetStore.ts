@@ -3,14 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Budget } from '../types';
 import uuid from 'react-native-uuid';
-import { doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../config/firebase';
-import { useHouseholdStore } from './householdStore';
-import { logger } from '../utils/logger';
-
-function getHouseholdCode(): string | null {
-  return useHouseholdStore.getState().householdCode;
-}
+import { syncDelete, syncSet } from '../sync/householdSync';
 
 interface BudgetState {
   budgets: Budget[];
@@ -41,34 +34,20 @@ export const useBudgetStore = create<BudgetState>()(
       addBudget: (budget) => {
         const newBudget: Budget = { ...budget, id: uuid.v4() as string };
         set((state) => ({ budgets: [...state.budgets, newBudget] }));
-        const code = getHouseholdCode();
-        if (code) {
-          setDoc(doc(db, 'households', code, 'budgets', newBudget.id), newBudget)
-            .catch((e) => logger.warn(`[Sync] addBudget: ${e?.message ?? e}`, 'budgetStore'));
-        }
+        syncSet('budgets', newBudget);
       },
 
       updateBudget: (id, updates) => {
         set((state) => ({
-          budgets: state.budgets.map((b) => (b.id === id ? { ...b, ...updates } : b)),
+          budgets: state.budgets.map((b) => (b.id === id ? { ...b, ...updates, id } : b)),
         }));
-        const code = getHouseholdCode();
-        if (code) {
-          const updated = get().budgets.find((b) => b.id === id);
-          if (updated) {
-            setDoc(doc(db, 'households', code, 'budgets', id), updated)
-              .catch((e) => logger.warn(`[Sync] updateBudget: ${e?.message ?? e}`, 'budgetStore'));
-          }
-        }
+        const updated = get().budgets.find((b) => b.id === id);
+        if (updated) syncSet('budgets', updated);
       },
 
       deleteBudget: (id) => {
         set((state) => ({ budgets: state.budgets.filter((b) => b.id !== id) }));
-        const code = getHouseholdCode();
-        if (code) {
-          deleteDoc(doc(db, 'households', code, 'budgets', id))
-            .catch((e) => logger.warn(`[Sync] deleteBudget: ${e?.message ?? e}`, 'budgetStore'));
-        }
+        syncDelete('budgets', id);
       },
 
       resetAll: () => set({ budgets: [] }),

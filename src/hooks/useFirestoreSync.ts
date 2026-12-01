@@ -1,112 +1,104 @@
 import { useEffect } from 'react';
-import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
-import { db } from '../config/firebase';
-import { useHouseholdStore } from '../store/householdStore';
+import { AppState } from 'react-native';
+import { collection, doc, getDoc, getDocs } from '../config/firestoreRest';
+import { useHouseholdStore, membersMapToList, MembersMap } from '../store/householdStore';
 import { useExpenseStore } from '../store/expenseStore';
 import { useBudgetStore } from '../store/budgetStore';
 import { useVehicleStore } from '../store/vehicleStore';
 import { useAccountStore } from '../store/accountStore';
-import { AccountEntry, Expense } from '../types';
+import { AccountEntry, Budget, Expense, Vehicle } from '../types';
+import { flushPending, mergeRemote, SyncCollection } from '../sync/householdSync';
 import { logger } from '../utils/logger';
 
-function sanitize<T extends object>(obj: T): T {
-  return JSON.parse(JSON.stringify(obj));
-}
+// La API REST de Firestore no tiene listeners en tiempo real (onSnapshot):
+// se sincroniza pidiendo los datos por HTTP normal cada cierto tiempo, al
+// abrir la app y al volver a primer plano. El cambio del otro dispositivo
+// tarda hasta POLL_INTERVAL_MS en verse, en vez de instantaneo.
+//
+// Coste: cada sondeo LEE todos los documentos de las 4 colecciones (cada
+// documento cuenta como una lectura en la facturacion de Firestore). Por eso
+// solo se sondea con la app en primer plano.
+const POLL_INTERVAL_MS = 20000;
 
 export function useFirestoreSync() {
   const householdCode = useHouseholdStore((s) => s.householdCode);
 
   useEffect(() => {
     if (!householdCode) return;
+    const code = householdCode;
+    let cancelled = false;
+    let running = false;
+    // Tras cada await se comprueba que seguimos en el mismo hogar: si el
+    // usuario ha salido mientras llegaba la respuesta, no se deben volver a
+    // escribir los datos del hogar en los stores ya vaciados.
+    const stillActive = () => !cancelled && useHouseholdStore.getState().householdCode === code;
 
-    const unsubExpenses = onSnapshot(
-      collection(db, 'households', householdCode, 'expenses'),
-      (snap) => {
-        const firestoreExpenses = snap.docs.map((d) => d.data()) as Expense[];
-        const firestoreIds = new Set(firestoreExpenses.map((e) => e.id));
+    async function fetchMerged<T extends { id: string }>(col: SyncCollection, local: T[]): Promise<T[] | null> {
+      const snap = await getDocs(collection('households', code, col));
+      const merged = await mergeRemote(col, snap.docs.map((d) => d.data() as T), local);
+      return stillActive() ? merged : null;
+    }
 
-        // Keep local expenses that Firestore doesn't have yet (failed to upload)
-        const localExpenses = useExpenseStore.getState().expenses;
-        const localOnly = localExpenses.filter((e) => !firestoreIds.has(e.id));
-
-        // Re-upload any local expenses missing from Firestore
-        for (const e of localOnly) {
-          setDoc(doc(db, 'households', householdCode, 'expenses', e.id), sanitize(e))
-            .catch((err) => logger.warn(`[Sync] re-upload expense: ${err?.message ?? err}`, 'useFirestoreSync'));
-        }
-
-        // Merge: Firestore is source of truth, but keep local-only items
-        useExpenseStore.setState({ expenses: [...firestoreExpenses, ...localOnly] });
-      },
-      (err) => logger.error('[Sync] expenses error', err, 'useFirestoreSync')
-    );
-
-    const unsubBudgets = onSnapshot(
-      collection(db, 'households', householdCode, 'budgets'),
-      (snap) => {
-        const firestoreBudgets = snap.docs.map((d) => d.data()) as any[];
-        const firestoreIds = new Set(firestoreBudgets.map((b: any) => b.id));
-        const localOnly = useBudgetStore.getState().budgets.filter((b: any) => !firestoreIds.has(b.id));
-
-        for (const b of localOnly) {
-          setDoc(doc(db, 'households', householdCode, 'budgets', b.id), sanitize(b))
-            .catch((err) => logger.warn(`[Sync] re-upload budget: ${err?.message ?? err}`, 'useFirestoreSync'));
-        }
-
-        useBudgetStore.setState({ budgets: [...firestoreBudgets, ...localOnly] });
-      },
-      (err) => logger.error('[Sync] budgets error', err, 'useFirestoreSync')
-    );
-
-    const unsubVehicles = onSnapshot(
-      collection(db, 'households', householdCode, 'vehicles'),
-      (snap) => {
-        const vehicles = snap.docs.map((d) => d.data()) as any[];
-        const current = useVehicleStore.getState();
+    const tasks: Array<[string, () => Promise<void>]> = [
+      ['pending', flushPending],
+      ['expenses', async () => {
+        const expenses = await fetchMerged<Expense>('expenses', useExpenseStore.getState().expenses);
+        if (expenses) useExpenseStore.setState({ expenses });
+      }],
+      ['budgets', async () => {
+        const budgets = await fetchMerged<Budget>('budgets', useBudgetStore.getState().budgets);
+        if (budgets) useBudgetStore.setState({ budgets });
+      }],
+      ['vehicles', async () => {
+        const vehicles = await fetchMerged<Vehicle>('vehicles', useVehicleStore.getState().vehicles);
+        if (!vehicles) return;
+        const { activeVehicleId } = useVehicleStore.getState();
+        const activeStillExists = vehicles.some((v) => v.id === activeVehicleId);
         useVehicleStore.setState({
           vehicles,
-          activeVehicleId:
-            current.activeVehicleId ??
-            (vehicles.length > 0 ? vehicles[0].id : null),
+          activeVehicleId: activeStillExists ? activeVehicleId : vehicles[0]?.id ?? null,
         });
-      },
-      (err) => logger.error('[Sync] vehicles error', err, 'useFirestoreSync')
-    );
+      }],
+      ['accountEntries', async () => {
+        const entries = await fetchMerged<AccountEntry>('accountEntries', useAccountStore.getState().entries);
+        if (entries) useAccountStore.setState({ entries });
+      }],
+      ['household', async () => {
+        const snap = await getDoc(doc('households', code));
+        if (!snap.exists || !stillActive()) return;
+        const data = snap.data() as { members?: MembersMap };
+        useHouseholdStore.getState().setMembers(membersMapToList(data.members));
+      }],
+    ];
 
-    const unsubHousehold = onSnapshot(
-      doc(db, 'households', householdCode),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          useHouseholdStore.getState().setMembers(data.members || []);
+    async function syncAll() {
+      // Evita sondeos solapados (intervalo + volver a primer plano a la vez)
+      if (running || AppState.currentState === 'background') return;
+      running = true;
+      try {
+        for (const [name, task] of tasks) {
+          if (!stillActive()) return;
+          try {
+            await task();
+          } catch (err: any) {
+            logger.warn(`[Sync] ${name} failed: ${err?.message ?? err}`, 'useFirestoreSync');
+          }
         }
-      },
-      (err) => logger.error('[Sync] household error', err, 'useFirestoreSync')
-    );
+      } finally {
+        running = false;
+      }
+    }
 
-    const unsubAccountEntries = onSnapshot(
-      collection(db, 'households', householdCode, 'accountEntries'),
-      (snap) => {
-        const firestoreEntries = snap.docs.map((d) => d.data()) as AccountEntry[];
-        const firestoreIds = new Set(firestoreEntries.map((e) => e.id));
-        const localOnly = useAccountStore.getState().entries.filter((e) => !firestoreIds.has(e.id));
-
-        for (const e of localOnly) {
-          setDoc(doc(db, 'households', householdCode, 'accountEntries', e.id), e)
-            .catch((err) => logger.warn(`[Sync] re-upload accountEntry: ${err?.message ?? err}`, 'useFirestoreSync'));
-        }
-
-        useAccountStore.setState({ entries: [...firestoreEntries, ...localOnly] });
-      },
-      (err) => logger.error('[Sync] accountEntries error', err, 'useFirestoreSync')
-    );
+    syncAll();
+    const interval = setInterval(syncAll, POLL_INTERVAL_MS);
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncAll();
+    });
 
     return () => {
-      unsubExpenses();
-      unsubBudgets();
-      unsubVehicles();
-      unsubHousehold();
-      unsubAccountEntries();
+      cancelled = true;
+      clearInterval(interval);
+      appStateSub.remove();
     };
   }, [householdCode]);
 }

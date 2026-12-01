@@ -4,20 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Vehicle } from '../types';
 import uuid from 'react-native-uuid';
 import { parseISO } from 'date-fns';
-import { doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../config/firebase';
-import { useHouseholdStore } from './householdStore';
-import { logger } from '../utils/logger';
-
-function getHouseholdCode(): string | null {
-  return useHouseholdStore.getState().householdCode;
-}
-
-/** Elimina campos undefined para que Firestore no los rechace */
-function sanitize<T extends object>(obj: T): T {
-  return JSON.parse(JSON.stringify(obj));
-}
-
+import { syncDelete, syncSet } from '../sync/householdSync';
 interface VehicleState {
   vehicles: Vehicle[];
   activeVehicleId: string | null;
@@ -57,25 +44,15 @@ export const useVehicleStore = create<VehicleState>()(
           vehicles: [...state.vehicles, newVehicle],
           activeVehicleId: state.activeVehicleId ?? newVehicle.id,
         }));
-        const code = getHouseholdCode();
-        if (code) {
-          setDoc(doc(db, 'households', code, 'vehicles', newVehicle.id), sanitize(newVehicle))
-            .catch((e) => logger.warn(`[Sync] addVehicle: ${e?.message ?? e}`, 'vehicleStore'));
-        }
+        syncSet('vehicles', newVehicle);
       },
 
       updateVehicle: (id, updates) => {
         set((state) => ({
-          vehicles: state.vehicles.map((v) => (v.id === id ? { ...v, ...updates } : v)),
+          vehicles: state.vehicles.map((v) => (v.id === id ? { ...v, ...updates, id } : v)),
         }));
-        const code = getHouseholdCode();
-        if (code) {
-          const updated = get().vehicles.find((v) => v.id === id);
-          if (updated) {
-            setDoc(doc(db, 'households', code, 'vehicles', id), sanitize(updated))
-              .catch((e) => logger.warn(`[Sync] updateVehicle: ${e?.message ?? e}`, 'vehicleStore'));
-          }
-        }
+        const updated = get().vehicles.find((v) => v.id === id);
+        if (updated) syncSet('vehicles', updated);
       },
 
       deleteVehicle: (id) => {
@@ -87,11 +64,7 @@ export const useVehicleStore = create<VehicleState>()(
               state.activeVehicleId === id ? remaining[0]?.id ?? null : state.activeVehicleId,
           };
         });
-        const code = getHouseholdCode();
-        if (code) {
-          deleteDoc(doc(db, 'households', code, 'vehicles', id))
-            .catch((e) => logger.warn(`[Sync] deleteVehicle: ${e?.message ?? e}`, 'vehicleStore'));
-        }
+        syncDelete('vehicles', id);
       },
 
       setActiveVehicle: (id) => set({ activeVehicleId: id }),

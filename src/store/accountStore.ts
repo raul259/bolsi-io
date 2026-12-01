@@ -4,18 +4,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccountEntry, AccountMonthSummary } from '../types';
 import { format, subMonths } from 'date-fns';
 import uuid from 'react-native-uuid';
-import { doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../config/firebase';
-import { useHouseholdStore } from './householdStore';
-import { logger } from '../utils/logger';
-
-function getHouseholdCode(): string | null {
-  return useHouseholdStore.getState().householdCode;
-}
-
-function sanitize<T extends object>(obj: T): T {
-  return JSON.parse(JSON.stringify(obj));
-}
+import { syncDelete, syncSet } from '../sync/householdSync';
+import { missingRecurringCopies } from '../utils/recurring';
+import { useSettingsStore } from './settingsStore';
+import { scheduleExpenseReminder } from '../utils/notifications';
 
 interface AccountState {
   entries: AccountEntry[];
@@ -47,48 +39,30 @@ export const useAccountStore = create<AccountState>()(
       addEntry: (entry) => {
         const newEntry: AccountEntry = { ...entry, id: uuid.v4() as string };
         set((state) => ({ entries: [...state.entries, newEntry] }));
-        const code = getHouseholdCode();
-        if (code) {
-          setDoc(doc(db, 'households', code, 'accountEntries', newEntry.id), sanitize(newEntry))
-            .catch((e) => logger.warn(`[Sync] addEntry: ${e?.message ?? e}`, 'accountStore'));
+        syncSet('accountEntries', newEntry);
+        // Ya ha anotado un gasto: reiniciar el aviso de "no te olvides" desde ahora
+        if (newEntry.type === 'gasto' && useSettingsStore.getState().expenseReminderEnabled) {
+          scheduleExpenseReminder().catch(() => {});
         }
       },
 
       batchAddEntries: (entriesInput) => {
         const newEntries: AccountEntry[] = entriesInput.map((e) => ({ ...e, id: uuid.v4() as string }));
         set((state) => ({ entries: [...state.entries, ...newEntries] }));
-        const code = getHouseholdCode();
-        if (code) {
-          Promise.all(
-            newEntries.map((e) =>
-              setDoc(doc(db, 'households', code, 'accountEntries', e.id), sanitize(e))
-                .catch((err) => logger.warn(`[Sync] batchAddEntries: ${err?.message ?? err}`, 'accountStore'))
-            )
-          );
-        }
+        newEntries.forEach((e) => syncSet('accountEntries', e));
       },
 
       updateEntry: (id, updates) => {
         set((state) => ({
-          entries: state.entries.map((e) => (e.id === id ? { ...e, ...updates } : e)),
+          entries: state.entries.map((e) => (e.id === id ? { ...e, ...updates, id } : e)),
         }));
-        const code = getHouseholdCode();
-        if (code) {
-          const updated = get().entries.find((e) => e.id === id);
-          if (updated) {
-            setDoc(doc(db, 'households', code, 'accountEntries', id), sanitize(updated))
-              .catch((e) => logger.warn(`[Sync] updateEntry: ${e?.message ?? e}`, 'accountStore'));
-          }
-        }
+        const updated = get().entries.find((e) => e.id === id);
+        if (updated) syncSet('accountEntries', updated);
       },
 
       deleteEntry: (id) => {
         set((state) => ({ entries: state.entries.filter((e) => e.id !== id) }));
-        const code = getHouseholdCode();
-        if (code) {
-          deleteDoc(doc(db, 'households', code, 'accountEntries', id))
-            .catch((e) => logger.warn(`[Sync] deleteEntry: ${e?.message ?? e}`, 'accountStore'));
-        }
+        syncDelete('accountEntries', id);
       },
 
       resetAll: () => set({ entries: [] }),
@@ -140,23 +114,10 @@ export const useAccountStore = create<AccountState>()(
       },
 
       seedRecurringForMonth: (month) => {
-        const { entries, addEntry } = get();
-        const alreadySeeded = entries.some(
-          (e) => e.isRecurring && e.date.startsWith(month)
-        );
-        if (alreadySeeded) return;
-
-        const prevDate = new Date(month + '-01');
-        prevDate.setMonth(prevDate.getMonth() - 1);
-        const prevMonth = format(prevDate, 'yyyy-MM');
-
-        const prevRecurring = entries.filter(
-          (e) => e.isRecurring && e.date.startsWith(prevMonth)
-        );
-
-        for (const e of prevRecurring) {
-          addEntry({ ...e, date: `${month}-01` });
-        }
+        const copies = missingRecurringCopies(get().entries, month);
+        if (copies.length === 0) return;
+        set((state) => ({ entries: [...state.entries, ...copies] }));
+        copies.forEach((c) => syncSet('accountEntries', c));
       },
     }),
     {

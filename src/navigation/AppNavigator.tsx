@@ -91,15 +91,34 @@ function TabNavigator() {
 }
 
 export default function AppNavigator() {
-  const { seedRecurringForMonth } = useExpenseStore();
-  const { seedRecurringForMonth: seedAccountRecurring } = useAccountStore();
   const [showUpdateToast, setShowUpdateToast] = useState(false);
   useFirestoreSync();
 
+  // Generar los recurrentes del mes SOLO cuando cada store haya cargado sus
+  // datos de AsyncStorage: la rehidratacion es asincrona y, si se genera
+  // antes, el store aun esta vacio y no se crea ningun recurrente.
   useEffect(() => {
     const currentMonth = format(new Date(), 'yyyy-MM');
-    seedRecurringForMonth(currentMonth);
-    seedAccountRecurring(currentMonth);
+    const whenHydrated = (
+      store: typeof useExpenseStore | typeof useAccountStore,
+      seed: () => void
+    ) => {
+      if (store.persist.hasHydrated()) {
+        seed();
+        return () => {};
+      }
+      return store.persist.onFinishHydration(seed);
+    };
+    const unsubExpenses = whenHydrated(useExpenseStore, () =>
+      useExpenseStore.getState().seedRecurringForMonth(currentMonth)
+    );
+    const unsubAccount = whenHydrated(useAccountStore, () =>
+      useAccountStore.getState().seedRecurringForMonth(currentMonth)
+    );
+    return () => {
+      unsubExpenses();
+      unsubAccount();
+    };
   }, []);
 
   // Detectar si esta sesión cargó un update OTA nuevo

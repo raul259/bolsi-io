@@ -46,7 +46,7 @@ module.exports = {
       favicon: './assets/icon.png',
       icon: './assets/icon.png',
     },
-    plugins: ['expo-font', 'expo-router', 'expo-secure-store'],
+    plugins: ['expo-font', 'expo-router', 'expo-secure-store', 'expo-notifications'],
     extra: {
       router: {},
       eas: {

@@ -16,6 +16,14 @@ import { useVehicleStore } from '../store/vehicleStore';
 import { useAccountStore } from '../store/accountStore';
 import { logger } from '../utils/logger';
 
+const AVATAR_PALETTE = ['#6C63FF', '#F59E0B', '#22C55E', '#06B6D4', '#EF4444', '#8B5CF6', '#EC4899'];
+
+function avatarColorFor(uid: string): string {
+  let hash = 0;
+  for (let i = 0; i < uid.length; i++) hash = (hash * 31 + uid.charCodeAt(i)) >>> 0;
+  return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
+}
+
 export default function HouseholdScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
@@ -52,11 +60,12 @@ export default function HouseholdScreen() {
             setLoading(true);
             try {
               // Leer datos frescos del store en el momento de confirmar, no del closure del render
-              const currentExpenses = useExpenseStore.getState().expenses;
-              const currentBudgets = useBudgetStore.getState().budgets;
-              const currentVehicles = useVehicleStore.getState().vehicles;
-              const currentAccountEntries = useAccountStore.getState().entries;
-              const code = await createHousehold(currentExpenses, currentBudgets, currentVehicles, currentAccountEntries);
+              const code = await createHousehold({
+                expenses: useExpenseStore.getState().expenses,
+                budgets: useBudgetStore.getState().budgets,
+                vehicles: useVehicleStore.getState().vehicles,
+                accountEntries: useAccountStore.getState().entries,
+              });
               if (mountedRef.current) {
                 Alert.alert(
                   '¡Hogar creado!',
@@ -90,9 +99,9 @@ export default function HouseholdScreen() {
         Alert.alert('Error', result.error ?? 'Codigo no encontrado.');
         return;
       }
-      // useFirestoreSync popula los datos via onSnapshot al activarse householdCode
+      // useFirestoreSync trae los datos del hogar (y sube los locales) al activarse householdCode
       setMode('menu');
-      Alert.alert('¡Unido al hogar!', 'Ya ves los datos compartidos en tiempo real.');
+      Alert.alert('¡Unido al hogar!', 'Los datos compartidos se sincronizan cada pocos segundos.');
     } catch (e) {
       logger.error('[Hogar] joinHousehold failed', e instanceof Error ? e : new Error(String(e)), 'HouseholdScreen');
       if (mountedRef.current) {
@@ -158,29 +167,31 @@ export default function HouseholdScreen() {
 
           {/* Estado del hogar */}
           {householdCode ? (
-            <>
+            <React.Fragment key="household-active">
               <Text style={styles.sectionTitle}>Hogar activo</Text>
               <View style={styles.activeCard}>
-                <View style={styles.activeTop}>
-                  <Ionicons name="home" size={28} color={COLORS.primary} />
-                  <View style={{ flex: 1, marginLeft: SPACING.sm }}>
-                    <Text style={styles.activeLabel}>Codigo de tu hogar</Text>
-                    <TouchableOpacity
-                      style={styles.codeRow}
-                      onPress={() => {
-                        Clipboard.setString(householdCode!);
-                        Alert.alert('Copiado', `Codigo "${householdCode}" copiado al portapapeles.`);
-                      }}
-                    >
-                      <Text style={styles.activeCode}>{householdCode}</Text>
-                      <Ionicons name="copy-outline" size={18} color={COLORS.primary} style={{ marginLeft: 8 }} />
-                    </TouchableOpacity>
-                  </View>
+                <View style={styles.activeTopRow}>
+                  <Text style={styles.activeLabel}>Codigo de tu hogar</Text>
                   <View style={styles.syncBadge}>
                     <View style={styles.syncDot} />
-                    <Text style={styles.syncText}>En vivo</Text>
+                    <Text style={styles.syncText}>Sincronizado</Text>
                   </View>
                 </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  style={styles.codeChip}
+                  onPress={() => {
+                    Clipboard.setString(householdCode!);
+                    Alert.alert('Copiado', `Codigo "${householdCode}" copiado al portapapeles.`);
+                  }}
+                >
+                  <Text style={styles.activeCode}>{householdCode}</Text>
+                  <View style={styles.codeChipHint}>
+                    <Ionicons name="copy-outline" size={14} color="#fff" />
+                    <Text style={styles.codeChipHintText}>Toca para copiar</Text>
+                  </View>
+                </TouchableOpacity>
 
                 {/* Miembros */}
                 {members.length > 0 && (
@@ -189,10 +200,12 @@ export default function HouseholdScreen() {
                       {members.length} {members.length === 1 ? 'dispositivo' : 'dispositivos'}
                     </Text>
                     {members.map((m) => (
-                      <View key={m.deviceId} style={styles.memberRow}>
-                        <Ionicons name="phone-portrait-outline" size={16} color={COLORS.textMuted} />
+                      <View key={m.uid} style={styles.memberRow}>
+                        <View style={[styles.avatar, { backgroundColor: avatarColorFor(m.uid) }]}>
+                          <Text style={styles.avatarText}>{m.name.trim().charAt(0).toUpperCase() || '?'}</Text>
+                        </View>
                         <Text style={styles.memberName}>{m.name}</Text>
-                        {m.deviceId === useHouseholdStore.getState().deviceId && (
+                        {m.uid === useHouseholdStore.getState().uid && (
                           <Text style={styles.meTag}>Tú</Text>
                         )}
                       </View>
@@ -225,9 +238,18 @@ export default function HouseholdScreen() {
                 <Ionicons name="share-outline" size={18} color="#fff" />
                 <Text style={styles.shareBtnText}>Compartir código</Text>
               </TouchableOpacity>
-            </>
+            </React.Fragment>
           ) : (
-            <>
+            <React.Fragment key="household-empty">
+              <View style={styles.emptyHero}>
+                <View style={[styles.emptyHeroIcon, { backgroundColor: COLORS.primary }]}>
+                  <Ionicons name="home-outline" size={34} color="#fff" />
+                </View>
+                <Text style={styles.emptyHeroTitle}>Comparte tus gastos</Text>
+                <Text style={styles.emptyHeroDesc}>
+                  Crea un hogar para ver y añadir gastos junto a tu pareja, cada uno desde su móvil.
+                </Text>
+              </View>
               <Text style={styles.sectionTitle}>Sin hogar activo</Text>
 
               {mode === 'menu' ? (
@@ -310,7 +332,7 @@ export default function HouseholdScreen() {
                   <Text style={styles.loadingText}>Creando hogar...</Text>
                 </View>
               )}
-            </>
+            </React.Fragment>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -355,13 +377,23 @@ function makeStyles(C: ColorScheme) {
       padding: SPACING.md, marginBottom: SPACING.sm,
       borderWidth: 1, borderColor: C.primary + '33',
     },
-    activeTop: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.md },
-    activeLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
-    codeRow: { flexDirection: 'row', alignItems: 'center' },
-    activeCode: {
-      color: C.primary, fontSize: FONTS.sizes.xxl,
-      fontWeight: '800', letterSpacing: 4,
+    activeTopRow: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      marginBottom: SPACING.sm,
     },
+    activeLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, fontWeight: '600' },
+    codeChip: {
+      backgroundColor: C.primary, borderRadius: BORDER_RADIUS.lg, paddingVertical: SPACING.md,
+      alignItems: 'center', marginBottom: SPACING.md,
+    },
+    activeCode: {
+      color: '#fff', fontSize: FONTS.sizes.xxxl,
+      fontWeight: '800', letterSpacing: 6,
+    },
+    codeChipHint: {
+      flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: SPACING.xs, opacity: 0.85,
+    },
+    codeChipHintText: { color: '#fff', fontSize: FONTS.sizes.xs, fontWeight: '600' },
     syncBadge: {
       flexDirection: 'row', alignItems: 'center', gap: 4,
       backgroundColor: C.success + '22', borderRadius: BORDER_RADIUS.full,
@@ -371,10 +403,15 @@ function makeStyles(C: ColorScheme) {
     syncText: { color: C.success, fontSize: FONTS.sizes.xs, fontWeight: '700' },
     membersBox: {
       backgroundColor: C.bgCardLight, borderRadius: BORDER_RADIUS.md,
-      padding: SPACING.sm, marginBottom: SPACING.sm, gap: SPACING.xs,
+      padding: SPACING.sm, marginBottom: SPACING.sm, gap: SPACING.sm,
     },
     membersTitle: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginBottom: 4 },
-    memberRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
+    memberRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+    avatar: {
+      width: 28, height: 28, borderRadius: 14,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    avatarText: { color: '#fff', fontSize: FONTS.sizes.xs, fontWeight: '800' },
     memberName: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm },
     meTag: {
       color: C.primary, fontSize: FONTS.sizes.xs, fontWeight: '700',
@@ -387,6 +424,16 @@ function makeStyles(C: ColorScheme) {
       borderRadius: BORDER_RADIUS.md, padding: SPACING.sm,
     },
     leaveText: { color: C.danger, fontSize: FONTS.sizes.sm, fontWeight: '600' },
+    emptyHero: { alignItems: 'center', paddingVertical: SPACING.lg, paddingHorizontal: SPACING.md },
+    emptyHeroIcon: {
+      width: 72, height: 72, borderRadius: 36,
+      alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md,
+    },
+    emptyHeroTitle: { color: C.textPrimary, fontSize: FONTS.sizes.xl, fontWeight: '800', marginBottom: SPACING.xs },
+    emptyHeroDesc: {
+      color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center',
+      lineHeight: 20, maxWidth: 280,
+    },
     infoCard: {
       flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm,
       backgroundColor: C.info + '12', borderRadius: BORDER_RADIUS.lg,

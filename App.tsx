@@ -1,13 +1,3 @@
-// Polyfills para Firebase JS SDK en React Native
-import { decode, encode } from 'base-64';
-if (!global.btoa) (global as any).btoa = encode;
-if (!global.atob) (global as any).atob = decode;
-if (!(global as any).DOMException) {
-  (global as any).DOMException = class DOMException extends Error {
-    constructor(message?: string, public readonly name: string = 'DOMException') { super(message); }
-  };
-}
-
 import React, { useEffect, useState, Component } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -21,7 +11,7 @@ import UpdateToast from './src/components/UpdateToast';
 import * as Notifications from 'expo-notifications';
 import { requestNotificationPermissions, scheduleExpenseReminder, cancelExpenseReminder } from './src/utils/notifications';
 import { useSettingsStore } from './src/store/settingsStore';
-import { loadHouseholdCode } from './src/store/householdStore';
+import { loadHouseholdCode, initHouseholdAuth } from './src/store/householdStore';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -82,6 +72,7 @@ export default function App() {
     checkIfUpdated();
     loadFonts();
     loadHouseholdCode();
+    initHouseholdAuth();
     requestNotificationPermissions().then(() => {
       const { expenseReminderEnabled } = useSettingsStore.getState();
       if (expenseReminderEnabled) {

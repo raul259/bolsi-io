@@ -2,23 +2,12 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Expense, ExpenseFilters, MonthSummary } from '../types';
-import { format } from 'date-fns';
 import uuid from 'react-native-uuid';
 import { getCategoryById } from '../constants/categories';
-import { doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../config/firebase';
-import { useHouseholdStore } from './householdStore';
-import { logger } from '../utils/logger';
-import { sendBudgetAlert } from '../utils/notifications';
-
-function getHouseholdCode(): string | null {
-  return useHouseholdStore.getState().householdCode;
-}
-
-/** Elimina campos undefined para que Firestore no los rechace */
-function sanitize<T extends object>(obj: T): T {
-  return JSON.parse(JSON.stringify(obj));
-}
+import { syncDelete, syncSet } from '../sync/householdSync';
+import { missingRecurringCopies } from '../utils/recurring';
+import { useSettingsStore } from './settingsStore';
+import { sendBudgetAlert, scheduleExpenseReminder } from '../utils/notifications';
 
 interface ExpenseState {
   expenses: Expense[];
@@ -48,7 +37,7 @@ function checkBudgetAlert(expense: Expense) {
   const budgetStore = useBudgetStore.getState();
   const month = expense.date.slice(0, 7);
   const budget = budgetStore.getBudgetForCategory(expense.categoryId, month);
-  if (!budget) return;
+  if (!budget || budget.amount <= 0) return; // evita dividir entre 0
 
   const allExpenses = useExpenseStore.getState().expenses;
   const spent = allExpenses
@@ -76,50 +65,32 @@ export const useExpenseStore = create<ExpenseState>()(
       addExpense: (expense) => {
         const newExpense: Expense = { ...expense, id: uuid.v4() as string };
         set((state) => ({ expenses: [...state.expenses, newExpense] }));
-        const code = getHouseholdCode();
-        if (code) {
-          setDoc(doc(db, 'households', code, 'expenses', newExpense.id), sanitize(newExpense))
-            .catch((e) => logger.warn(`[Sync] addExpense: ${e?.message ?? e}`, 'expenseStore'));
-        }
+        syncSet('expenses', newExpense);
         // Comprobar presupuesto tras añadir el gasto
         checkBudgetAlert(newExpense);
+        // Ya ha anotado un gasto: reiniciar el aviso de "no te olvides" desde ahora
+        if (useSettingsStore.getState().expenseReminderEnabled) {
+          scheduleExpenseReminder().catch(() => {});
+        }
       },
 
       batchAddExpenses: (expensesInput) => {
         const newExpenses: Expense[] = expensesInput.map((e) => ({ ...e, id: uuid.v4() as string }));
         set((state) => ({ expenses: [...state.expenses, ...newExpenses] }));
-        const code = getHouseholdCode();
-        if (code) {
-          Promise.all(
-            newExpenses.map((e) =>
-              setDoc(doc(db, 'households', code, 'expenses', e.id), sanitize(e))
-                .catch((err) => logger.warn(`[Sync] batchAddExpenses: ${err?.message ?? err}`, 'expenseStore'))
-            )
-          );
-        }
+        newExpenses.forEach((e) => syncSet('expenses', e));
       },
 
       updateExpense: (id, updates) => {
         set((state) => ({
-          expenses: state.expenses.map((e) => (e.id === id ? { ...e, ...updates } : e)),
+          expenses: state.expenses.map((e) => (e.id === id ? { ...e, ...updates, id } : e)),
         }));
-        const code = getHouseholdCode();
-        if (code) {
-          const updated = get().expenses.find((e) => e.id === id);
-          if (updated) {
-            setDoc(doc(db, 'households', code, 'expenses', id), sanitize(updated))
-              .catch((e) => logger.warn(`[Sync] updateExpense: ${e?.message ?? e}`, 'expenseStore'));
-          }
-        }
+        const updated = get().expenses.find((e) => e.id === id);
+        if (updated) syncSet('expenses', updated);
       },
 
       deleteExpense: (id) => {
         set((state) => ({ expenses: state.expenses.filter((e) => e.id !== id) }));
-        const code = getHouseholdCode();
-        if (code) {
-          deleteDoc(doc(db, 'households', code, 'expenses', id))
-            .catch((e) => logger.warn(`[Sync] deleteExpense: ${e?.message ?? e}`, 'expenseStore'));
-        }
+        syncDelete('expenses', id);
       },
 
       resetAll: () => set({ expenses: [] }),
@@ -210,26 +181,12 @@ export const useExpenseStore = create<ExpenseState>()(
 
       // Crea copias de los gastos recurrentes para el mes actual si no existen
       seedRecurringForMonth: (month) => {
-        const { expenses, addExpense } = get();
-        const alreadySeeded = expenses.some(
-          (e) => e.isRecurring && e.date.startsWith(month)
-        );
-        if (alreadySeeded) return;
-
-        // Busca los recurrentes del mes anterior
-        const prevDate = new Date(month + '-01');
-        prevDate.setMonth(prevDate.getMonth() - 1);
-        const prevMonth = format(prevDate, 'yyyy-MM');
-
-        const prevRecurring = expenses.filter(
-          (e) => e.isRecurring && e.date.startsWith(prevMonth)
-        );
-
-        for (const e of prevRecurring) {
-          addExpense({
-            ...e,
-            date: `${month}-01`,
-          });
+        const copies = missingRecurringCopies(get().expenses, month);
+        if (copies.length === 0) return;
+        set((state) => ({ expenses: [...state.expenses, ...copies] }));
+        for (const copy of copies) {
+          syncSet('expenses', copy);
+          checkBudgetAlert(copy);
         }
       },
     }),

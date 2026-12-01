@@ -2,30 +2,38 @@ rules_version = '2';
 
 // Bolsi.io — reglas de Firestore para "Hogar compartido"
 //
-// Modelo de seguridad: la app NO usa Firebase Auth. El "codigo de hogar"
-// (6 caracteres) es el unico secreto compartido que da acceso a los datos
-// de una familia. Estas reglas asumen ese modelo y se centran en:
-//   1. Impedir enumerar/listar TODOS los hogares (fuerza bruta de codigos).
-//   2. Impedir consultas "collection group" que crucen todos los hogares.
-//   3. Validar la forma de los documentos para evitar basura/objetos gigantes.
-// La proteccion real frente a fuerza bruta del codigo de 6 caracteres
-// requiere ademas activar Firebase App Check (ver PROGRESS.md / auditoria).
+// Modelo "Opcion B": cada dispositivo inicia sesion anonima en Firebase Auth
+// (signInAnonymously) una sola vez, obteniendo un UID estable. El codigo de
+// 6 caracteres sigue siendo el mecanismo de invitacion (se comparte fuera de
+// banda), pero la autorizacion real para leer/escribir los datos del hogar
+// se basa en request.auth.uid, no solo en "conoces el codigo". Esto permite
+// saber con certeza quien tiene acceso y (a futuro) revocarlo.
+//
+// households/{code}.members es un MAPA {uid: {name, joinedAt}}, no una
+// lista — asi las reglas pueden comprobar pertenencia con una simple
+// busqueda de clave (`uid in members`) en vez de recorrer un array.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isValidMember(m) {
-      return m.keys().hasOnly(['deviceId', 'name', 'joinedAt'])
-        && m.deviceId is string && m.deviceId.size() > 0 && m.deviceId.size() < 100
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isMember(householdData) {
+      return isSignedIn() && request.auth.uid in householdData.members;
+    }
+
+    function isValidMemberEntry(m) {
+      return m.keys().hasOnly(['name', 'joinedAt'])
         && m.name is string && m.name.size() < 100
         && m.joinedAt is string;
     }
 
     // Valida el campo SOLO si esta presente. Evita romper documentos ya
     // existentes creados con una version anterior de la app que no tenia
-    // ese campo todavia (p.ej. presupuestos sin "alertAt", vehiculos sin
-    // "fuelType"). El objetivo de estas reglas es evitar basura/objetos
-    // desproporcionados, no forzar una migracion de esquema.
+    // ese campo todavia. El objetivo es evitar basura/objetos
+    // desproporcionados, no forzar una migracion de esquema exacta.
     function isNumberIfPresent(data, field, min, max) {
       return !(field in data) || (data[field] is number && data[field] >= min && data[field] <= max);
     }
@@ -37,62 +45,75 @@ service cloud.firestore {
     }
 
     match /households/{code} {
-      // Lectura de UN hogar conocido (requiere saber el codigo exacto).
-      allow get: if true;
-      // Nunca permitir listar todos los hogares: eso permitiria enumerarlos.
+      // Cualquier usuario autenticado (aunque sea anonimo y no miembro aun)
+      // puede consultar UN hogar conocido por su codigo exacto: necesario
+      // para el flujo de "unirse" (comprobar que el codigo existe antes de
+      // anadirse como miembro). Nunca se puede listar la coleccion completa.
+      allow get: if isSignedIn();
       allow list: if false;
 
-      allow create: if request.resource.data.keys().hasOnly(['createdAt', 'members'])
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['createdAt', 'members'])
         && request.resource.data.createdAt is string
-        && request.resource.data.members is list
+        && request.resource.data.members is map
         && request.resource.data.members.size() == 1
-        && isValidMember(request.resource.data.members[0]);
+        && request.auth.uid in request.resource.data.members
+        && isValidMemberEntry(request.resource.data.members[request.auth.uid]);
 
-      // Solo se puede actualizar la lista de miembros; createdAt es inmutable
-      // y no se pueden anadir campos nuevos al documento del hogar.
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
-        && request.resource.data.members is list
-        && request.resource.data.members.size() > 0
-        && request.resource.data.members.size() <= 20;
+      // Solo se puede modificar el mapa de miembros, nunca createdAt ni
+      // anadir campos nuevos. Ademas, cada usuario SOLO puede anadir/editar/
+      // borrar su PROPIA entrada (uid) — no puede tocar las de los demas.
+      // Esto permite unirse (isNewMember) y salir/editar el propio nombre
+      // (isSelfUpdate), pero no expulsar a otros miembros desde el cliente.
+      allow update: if isSignedIn()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+        && request.resource.data.members is map
+        && request.resource.data.members.size() <= 20
+        && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+        && (
+             !(request.auth.uid in request.resource.data.members)
+             || isValidMemberEntry(request.resource.data.members[request.auth.uid])
+           );
 
       allow delete: if false;
 
       match /expenses/{expenseId} {
-        allow list: if true;  // lista solo dentro de ESTE hogar conocido, no entre hogares
-        allow get: if true;
-        allow create, update: if isNumberIfPresent(request.resource.data, 'amount', -10000000, 10000000)
+        allow read: if isMember(get(/databases/$(database)/documents/households/$(code)).data);
+        allow create, update: if isMember(get(/databases/$(database)/documents/households/$(code)).data)
+          && isNumberIfPresent(request.resource.data, 'amount', -10000000, 10000000)
           && isStringIfPresent(request.resource.data, 'categoryId', 200)
           && isStringIfPresent(request.resource.data, 'description', 2000)
           && isBoolIfPresent(request.resource.data, 'isRecurring');
-        allow delete: if true;
+        allow delete: if isMember(get(/databases/$(database)/documents/households/$(code)).data);
       }
 
       match /budgets/{budgetId} {
-        allow list: if true;
-        allow get: if true;
-        allow create, update: if isNumberIfPresent(request.resource.data, 'amount', -10000000, 10000000)
+        allow read: if isMember(get(/databases/$(database)/documents/households/$(code)).data);
+        allow create, update: if isMember(get(/databases/$(database)/documents/households/$(code)).data)
+          && isNumberIfPresent(request.resource.data, 'amount', -10000000, 10000000)
           && isStringIfPresent(request.resource.data, 'categoryId', 200)
           && isNumberIfPresent(request.resource.data, 'alertAt', 0, 1000);
-        allow delete: if true;
+        allow delete: if isMember(get(/databases/$(database)/documents/households/$(code)).data);
       }
 
       match /vehicles/{vehicleId} {
-        allow list: if true;
-        allow get: if true;
-        allow create, update: if isStringIfPresent(request.resource.data, 'name', 300)
+        allow read: if isMember(get(/databases/$(database)/documents/households/$(code)).data);
+        allow create, update: if isMember(get(/databases/$(database)/documents/households/$(code)).data)
+          && isStringIfPresent(request.resource.data, 'name', 300)
           && isNumberIfPresent(request.resource.data, 'currentKm', -1, 10000000)
           && isNumberIfPresent(request.resource.data, 'year', 1900, 2100);
-        allow delete: if true;
+        allow delete: if isMember(get(/databases/$(database)/documents/households/$(code)).data);
       }
 
       match /accountEntries/{entryId} {
-        allow list: if true;
-        allow get: if true;
-        allow create, update: if isNumberIfPresent(request.resource.data, 'amount', -10000000, 10000000)
+        allow read: if isMember(get(/databases/$(database)/documents/households/$(code)).data);
+        allow create, update: if isMember(get(/databases/$(database)/documents/households/$(code)).data)
+          && isNumberIfPresent(request.resource.data, 'amount', -10000000, 10000000)
           && isStringIfPresent(request.resource.data, 'categoryId', 200)
           && isStringIfPresent(request.resource.data, 'description', 2000)
           && isBoolIfPresent(request.resource.data, 'isRecurring');
-        allow delete: if true;
+        allow delete: if isMember(get(/databases/$(database)/documents/households/$(code)).data);
       }
     }
 

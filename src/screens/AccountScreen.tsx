@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useRef, useCallback } from 'react';
+import React, { useMemo, useState, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Alert, Dimensions, Share,
@@ -29,7 +29,6 @@ const PERIOD_OPTIONS: { value: Period; label: string }[] = [
 
 function groupEntriesByDate(entries: AccountEntry[]): Array<{ label: string; entries: AccountEntry[] }> {
   const today = format(new Date(), 'yyyy-MM-dd');
-  const yesterday = format(subMonths(new Date(), 0), 'yyyy-MM-dd');
   const yesterdayStr = format(new Date(Date.now() - 86400000), 'yyyy-MM-dd');
 
   const map: Record<string, AccountEntry[]> = {};

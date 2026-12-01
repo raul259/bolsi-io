@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  doc, getDoc, setDoc, collection, getDocs,
-} from 'firebase/firestore';
-import { db } from '../config/firebase';
-import uuid from 'react-native-uuid';
+import { createDoc, doc, fieldPath, getDoc, setDoc, updateFields } from '../config/firestoreRest';
+import { ensureIdToken } from '../utils/firebaseAuthRest';
+import { resetSyncQueue } from '../sync/householdSync';
+import { logger } from '../utils/logger';
+import { AccountEntry, Budget, Expense, Vehicle } from '../types';
 
 const HOUSEHOLD_CODE_KEY = 'household-code-secure';
 // Fallback en AsyncStorage: solo se usa si expo-secure-store no esta
@@ -57,61 +57,76 @@ export async function loadHouseholdCode(): Promise<void> {
   }
 }
 
+/**
+ * Debe llamarse una vez al arrancar la app. Inicia sesion anonima (via API
+ * REST de Firebase Auth) si no existe ya una — esto da a cada dispositivo
+ * un UID estable que las reglas de Firestore usan para comprobar membresia
+ * real del hogar (en vez de confiar solo en "conoces el codigo").
+ */
+export async function initHouseholdAuth(): Promise<void> {
+  try {
+    const { uid } = await ensureIdToken();
+    useHouseholdStore.setState({ uid });
+  } catch {
+    // sin auth no se podra crear/unirse a un hogar, pero el resto de la
+    // app (modo local) sigue funcionando con normalidad.
+  }
+}
+
 export interface HouseholdMember {
-  deviceId: string;
+  uid: string;
   name: string;
   joinedAt: string;
 }
 
+export type MembersMap = Record<string, { name: string; joinedAt: string }>;
+
+export function membersMapToList(map: MembersMap | undefined): HouseholdMember[] {
+  return Object.entries(map ?? {}).map(([uid, m]) => ({ uid, ...m }));
+}
+
+export interface HouseholdInitialData {
+  expenses: Expense[];
+  budgets: Budget[];
+  vehicles: Vehicle[];
+  accountEntries: AccountEntry[];
+}
+
 interface HouseholdState {
   householdCode: string | null;
-  deviceId: string;
+  uid: string | null;
   deviceName: string;
   members: HouseholdMember[];
 
   setDeviceName: (name: string) => void;
   setMembers: (members: HouseholdMember[]) => void;
 
-  createHousehold: (
-    initialExpenses: any[],
-    initialBudgets: any[],
-    initialVehicles: any[],
-    initialAccountEntries?: any[]
-  ) => Promise<string>;
+  /** Crea un hogar nuevo subiendo los datos locales actuales. Devuelve el codigo. */
+  createHousehold: (initial: HouseholdInitialData) => Promise<string>;
 
-  joinHousehold: (code: string) => Promise<{
-    success: boolean;
-    error?: string;
-    expenses: any[];
-    budgets: any[];
-    vehicles: any[];
-    accountEntries?: any[];
-  }>;
+  /**
+   * Se une a un hogar existente. Los datos del hogar (y los locales que aun
+   * no esten en el) los trae/sube useFirestoreSync al activarse el codigo.
+   */
+  joinHousehold: (code: string) => Promise<{ success: boolean; error?: string }>;
 
   leaveHousehold: () => void;
 }
 
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_CODE_ATTEMPTS = 5;
+
 function generateCode(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return Array.from({ length: 6 }, () =>
-    chars[Math.floor(Math.random() * chars.length)]
+    CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]
   ).join('');
 }
 
-function withTimeout<T>(promise: Promise<T>, ms = 20000): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('timeout')), ms)
-    ),
-  ]);
-}
-
-async function withRetry<T>(fn: () => Promise<T>, attempts = 3, ms = 20000): Promise<T> {
+async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
   let lastError: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
-      return await withTimeout(fn(), ms);
+      return await fn();
     } catch (e) {
       lastError = e;
     }
@@ -119,108 +134,122 @@ async function withRetry<T>(fn: () => Promise<T>, attempts = 3, ms = 20000): Pro
   throw lastError;
 }
 
+/** Ejecuta las tareas con un maximo de `limit` peticiones simultaneas. */
+async function runLimited(tasks: Array<() => Promise<void>>, limit = 8): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const task = tasks[next++];
+      await task();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+}
+
+/** UID de la sesion anonima actual (la crea si hace falta). */
+async function currentUid(set: (partial: Partial<HouseholdState>) => void): Promise<string> {
+  const { uid } = await ensureIdToken();
+  set({ uid });
+  return uid;
+}
+
 export const useHouseholdStore = create<HouseholdState>()(
   persist(
     (set, get) => ({
       householdCode: null,
-      deviceId: uuid.v4() as string,
+      uid: null,
       deviceName: 'Mi movil',
       members: [],
 
       setDeviceName: (name) => set({ deviceName: name }),
       setMembers: (members) => set({ members }),
 
-      createHousehold: async (initialExpenses, initialBudgets, initialVehicles, initialAccountEntries: any[] = []) => {
-        const code = generateCode();
-        const { deviceId, deviceName } = get();
-        const member: HouseholdMember = {
-          deviceId,
-          name: deviceName,
-          joinedAt: new Date().toISOString(),
+      createHousehold: async (initial) => {
+        const uid = await currentUid(set);
+        const memberEntry = { name: get().deviceName, joinedAt: new Date().toISOString() };
+
+        // Subir a Firestore primero, luego activar localmente. Se exige que
+        // el documento NO exista: si el codigo aleatorio coincide con un hogar
+        // ya creado se prueba otro, en vez de intentar sobrescribirlo.
+        let code: string | null = null;
+        for (let i = 0; i < MAX_CODE_ATTEMPTS && !code; i++) {
+          const candidate = generateCode();
+          const created = await withRetry(() =>
+            createDoc(doc('households', candidate), {
+              createdAt: new Date().toISOString(),
+              members: { [uid]: memberEntry },
+            })
+          );
+          if (created) code = candidate;
+        }
+        if (!code) throw new Error('No se pudo generar un codigo de hogar libre');
+
+        const householdCode = code;
+        const uploads: Array<() => Promise<void>> = [];
+        const add = (col: string, items: Array<{ id: string }>) => {
+          for (const item of items) {
+            uploads.push(() => withRetry(() => setDoc(doc('households', householdCode, col, item.id), item)));
+          }
         };
+        add('expenses', initial.expenses);
+        add('budgets', initial.budgets);
+        add('vehicles', initial.vehicles);
+        add('accountEntries', initial.accountEntries);
+        await runLimited(uploads);
 
-        // Subir a Firestore primero, luego activar localmente
-        await withRetry(() => setDoc(doc(db, 'households', code), {
-          createdAt: new Date().toISOString(),
-          members: [member],
-        }));
-
-        const uploads: Promise<void>[] = [];
-        for (const e of initialExpenses) {
-          uploads.push(setDoc(doc(db, 'households', code, 'expenses', e.id), e));
-        }
-        for (const b of initialBudgets) {
-          uploads.push(setDoc(doc(db, 'households', code, 'budgets', b.id), b));
-        }
-        for (const v of initialVehicles) {
-          uploads.push(setDoc(doc(db, 'households', code, 'vehicles', v.id), v));
-        }
-        for (const a of initialAccountEntries) {
-          uploads.push(setDoc(doc(db, 'households', code, 'accountEntries', a.id), a));
-        }
-        await withRetry(() => Promise.all(uploads));
-
-        set({ householdCode: code, members: [member] });
-        await persistHouseholdCode(code);
-        return code;
+        set({ householdCode, members: [{ uid, ...memberEntry }] });
+        await persistHouseholdCode(householdCode);
+        return householdCode;
       },
 
       joinHousehold: async (rawCode) => {
+        const uid = await currentUid(set);
         const code = rawCode.trim().toUpperCase();
-        const { deviceId, deviceName } = get();
+        const householdRef = doc('households', code);
 
-        const householdRef = doc(db, 'households', code);
         const snap = await withRetry(() => getDoc(householdRef));
+        if (!snap.exists) return { success: false, error: 'Codigo no encontrado' };
 
-        if (!snap.exists()) {
-          return { success: false, error: 'Codigo no encontrado', expenses: [], budgets: [], vehicles: [] };
-        }
+        // Solo se escribe la entrada propia (members.<uid>): no se reescribe
+        // el mapa entero, que fallaria (reglas) o pisaria a otro miembro si
+        // alguien se une o sale a la vez.
+        const memberEntry = { name: get().deviceName, joinedAt: new Date().toISOString() };
+        await withRetry(() => updateFields(householdRef, { [fieldPath('members', uid)]: memberEntry }));
 
-        const data = snap.data();
-        const member: HouseholdMember = {
-          deviceId,
-          name: deviceName,
-          joinedAt: new Date().toISOString(),
-        };
-        const existingMembers: HouseholdMember[] = (data.members || []).filter(
-          (m: HouseholdMember) => m.deviceId !== deviceId
-        );
-        const members = [...existingMembers, member];
-
-        await withRetry(() => setDoc(householdRef, { ...data, members }, { merge: true }));
-
-        // Descargar datos existentes del hogar
-        const [expSnap, budSnap, vehSnap, accSnap] = await withRetry(() => Promise.all([
-          getDocs(collection(db, 'households', code, 'expenses')),
-          getDocs(collection(db, 'households', code, 'budgets')),
-          getDocs(collection(db, 'households', code, 'vehicles')),
-          getDocs(collection(db, 'households', code, 'accountEntries')),
-        ]));
-
-        set({ householdCode: code, members });
+        const data = snap.data() as { members?: MembersMap };
+        set({ householdCode: code, members: membersMapToList({ ...data.members, [uid]: memberEntry }) });
         await persistHouseholdCode(code);
-        return {
-          success: true,
-          expenses: expSnap.docs.map((d) => d.data()),
-          budgets: budSnap.docs.map((d) => d.data()),
-          vehicles: vehSnap.docs.map((d) => d.data()),
-          accountEntries: accSnap.docs.map((d) => d.data()),
-        };
+        return { success: true };
       },
 
       leaveHousehold: () => {
+        const { householdCode, uid } = get();
         set({ householdCode: null, members: [] });
+        resetSyncQueue();
         persistHouseholdCode(null).catch(() => {});
+
+        // Quitarse a uno mismo de los miembros en Firestore para que las
+        // reglas y los demas dispositivos reflejen la salida real. Si falla
+        // (sin conexion, etc.) no bloquea la salida local.
+        if (householdCode && uid) {
+          updateFields(doc('households', householdCode), {}, [fieldPath('members', uid)]).catch((e) =>
+            logger.warn(`[Hogar] salir de members: ${e?.message ?? e}`, 'householdStore')
+          );
+        }
       },
     }),
     {
       name: 'household-storage',
       storage: createJSONStorage(() => AsyncStorage),
+      // v1: los miembros pasaron de {deviceId,...} a {uid,...}. Los guardados
+      // con la forma antigua no tienen uid; se descartan y el sondeo los
+      // vuelve a traer de Firestore.
+      version: 1,
+      migrate: (persisted) => ({ ...(persisted as object), members: [] }) as unknown as HouseholdState,
       // householdCode NO se persiste aqui: vive en SecureStore (ver
       // persistHouseholdCode/loadHouseholdCode) porque es la credencial de
       // acceso al hogar compartido y AsyncStorage no esta cifrado.
       partialize: (state) => ({
-        deviceId: state.deviceId,
         deviceName: state.deviceName,
         members: state.members,
       }),
