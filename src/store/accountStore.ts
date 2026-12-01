@@ -16,6 +16,7 @@ interface AccountState {
   batchAddEntries: (entries: Omit<AccountEntry, 'id'>[]) => void;
   updateEntry: (id: string, updates: Partial<AccountEntry>) => void;
   deleteEntry: (id: string) => void;
+  restoreEntry: (entry: AccountEntry) => void;
   resetAll: () => void;
 
   getEntriesByMonth: (month: string) => AccountEntry[];
@@ -63,6 +64,13 @@ export const useAccountStore = create<AccountState>()(
       deleteEntry: (id) => {
         set((state) => ({ entries: state.entries.filter((e) => e.id !== id) }));
         syncDelete('accountEntries', id);
+      },
+
+      // Deshacer un borrado: mismo id, sin recordatorios
+      restoreEntry: (entry) => {
+        if (get().entries.some((e) => e.id === entry.id)) return;
+        set((state) => ({ entries: [...state.entries, entry] }));
+        syncSet('accountEntries', entry);
       },
 
       resetAll: () => set({ entries: [] }),

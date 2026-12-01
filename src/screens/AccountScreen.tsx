@@ -1,9 +1,10 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  Dimensions, Share,
+  Dimensions,
 } from 'react-native';
-import { appAlert } from '../components/AppAlert';
+import { showToast, showUndoToast } from '../components/AppToast';
+import { shareText } from '../utils/shareText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -63,7 +64,7 @@ export default function AccountScreen() {
   const navigation = useNavigation<any>();
 
   const [period, setPeriod] = useState<Period>('mes');
-  const { entries, deleteEntry, getMonthSummary, getBalanceEvolution, getEntriesByMonth } = useAccountStore();
+  const { entries, deleteEntry, restoreEntry, getMonthSummary, getBalanceEvolution, getEntriesByMonth } = useAccountStore();
 
   const currentMonth = format(new Date(), 'yyyy-MM');
   const summary = useMemo(() => getMonthSummary(currentMonth), [currentMonth, entries]);
@@ -108,15 +109,10 @@ export default function AccountScreen() {
   const maxBar = Math.max(...evolution.flatMap((m) => [m.ingresos, m.gastos]), 1);
 
   const handleDelete = useCallback((entry: AccountEntry) => {
-    appAlert(
-      'Eliminar movimiento',
-      `¿Eliminar "${entry.description}"?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', style: 'destructive', onPress: () => deleteEntry(entry.id) },
-      ]
-    );
-  }, [deleteEntry]);
+    const copia = { ...entry };
+    deleteEntry(entry.id);
+    showUndoToast('Movimiento eliminado', () => restoreEntry(copia));
+  }, [deleteEntry, restoreEntry]);
 
   const handleExportCSV = useCallback(() => {
     const header = 'Fecha,Tipo,Descripcion,Categoria,Importe,Metodo,Recurrente';
@@ -135,8 +131,17 @@ export default function AccountScreen() {
         ].join(',');
       });
     const csv = [header, ...rows].join('\n');
-    Share.share({ message: csv, title: 'Libro de cuentas Bolsi.io' });
-  }, [entries]);
+    shareText({
+      title: 'Libro de cuentas Bolsi.io',
+      message: csv,
+      filename: `bolsi-cuentas-${currentMonth}.csv`,
+      mimeType: 'text/csv',
+    }).then((result) => {
+      if (result === 'downloaded') showToast('CSV descargado');
+      else if (result === 'copied') showToast('CSV copiado al portapapeles');
+      else if (result === 'failed') showToast('No se pudo exportar', 'error');
+    });
+  }, [entries, currentMonth]);
 
   const balanceColor = summary.balance >= 0 ? COLORS.success : COLORS.danger;
   const balanceSign = summary.balance >= 0 ? '+' : '';
@@ -270,9 +275,27 @@ export default function AccountScreen() {
             <Text style={styles.emptyText}>
               Pulsa el botón + para registrar tu primer ingreso o gasto.
             </Text>
+            <View style={styles.emptyActions}>
+              <Button
+                title="Añadir ingreso"
+                variant="success"
+                size="sm"
+                icon="add"
+                onPress={() => navigation.navigate('AddEntry', { type: 'ingreso' })}
+              />
+              <Button
+                title="Añadir gasto"
+                variant="danger"
+                size="sm"
+                icon="remove"
+                onPress={() => navigation.navigate('AddEntry', { type: 'gasto' })}
+              />
+            </View>
           </View>
         ) : (
-          grouped.map(({ label, entries: dayEntries }) => (
+          <>
+          <Text style={styles.longPressHint}>Mantén pulsado un movimiento para borrarlo</Text>
+          {grouped.map(({ label, entries: dayEntries }) => (
             <View key={label}>
               <Text style={styles.dateSectionLabel}>{label}</Text>
               {dayEntries.map((entry) => {
@@ -285,6 +308,7 @@ export default function AccountScreen() {
                     onPress={() => navigation.navigate('AddEntry', { entryId: entry.id })}
                     onLongPress={() => handleDelete(entry)}
                     activeOpacity={0.7}
+                    accessibilityHint="Mantén pulsado para borrar"
                   >
                     <View style={[styles.entryIcon, { backgroundColor: (cat?.color ?? COLORS.primary) + '22' }]}>
                       <Ionicons
@@ -308,7 +332,8 @@ export default function AccountScreen() {
                 );
               })}
             </View>
-          ))
+          ))}
+          </>
         )}
 
         <View style={{ height: 100 }} />
@@ -407,6 +432,11 @@ function makeStyles(C: ColorScheme) {
     emptyState: { alignItems: 'center', paddingVertical: SPACING.xxl, gap: SPACING.sm },
     emptyTitle: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
     emptyText: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingHorizontal: SPACING.xl },
+    emptyActions: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.sm },
+    longPressHint: {
+      color: C.textMuted, fontSize: FONTS.sizes.xs,
+      paddingHorizontal: SPACING.md, marginBottom: SPACING.xs,
+    },
     fabContainer: {
       position: 'absolute', bottom: SPACING.lg, right: SPACING.md,
       flexDirection: 'row', gap: SPACING.sm,

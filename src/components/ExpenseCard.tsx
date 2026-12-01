@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { appAlert } from './AppAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -25,23 +24,11 @@ export default function ExpenseCard({ expense, onDelete, onPress }: Props) {
     ? category?.subcategories?.find((s) => s.id === expense.subcategoryId)
     : null;
 
-  const handleLongPress = () => {
-    if (!onDelete) return;
-    appAlert(
-      'Eliminar gasto',
-      `¿Eliminar "${expense.description}"?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', style: 'destructive', onPress: onDelete },
-      ]
-    );
-  };
-
   return (
     <TouchableOpacity
       style={styles.card}
       onPress={onPress}
-      onLongPress={handleLongPress}
+      onLongPress={onDelete}
       accessibilityHint={onDelete ? 'Mantén pulsado para borrar' : undefined}
       activeOpacity={0.8}
     >

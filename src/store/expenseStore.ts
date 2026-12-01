@@ -17,6 +17,7 @@ interface ExpenseState {
   batchAddExpenses: (expenses: Omit<Expense, 'id'>[]) => void;
   updateExpense: (id: string, updates: Partial<Expense>) => void;
   deleteExpense: (id: string) => void;
+  restoreExpense: (expense: Expense) => void;
   resetAll: () => void;
 
   // Queries
@@ -107,6 +108,13 @@ export const useExpenseStore = create<ExpenseState>()(
       deleteExpense: (id) => {
         set((state) => ({ expenses: state.expenses.filter((e) => e.id !== id) }));
         syncDelete('expenses', id);
+      },
+
+      // Deshacer un borrado: mismo id, sin alertas de presupuesto ni recordatorios
+      restoreExpense: (expense) => {
+        if (get().expenses.some((e) => e.id === expense.id)) return;
+        set((state) => ({ expenses: [...state.expenses, expense] }));
+        syncSet('expenses', expense);
       },
 
       resetAll: () => set({ expenses: [] }),

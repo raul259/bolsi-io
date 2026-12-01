@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Text, StyleSheet } from 'react-native';
+import { Animated, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
-import { SPACING, FONTS, BORDER_RADIUS, ColorScheme } from '../constants/theme';
+import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, DARK_COLORS } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
 
 /**
@@ -16,18 +16,30 @@ interface ToastState {
   id: number;
   message: string;
   type: ToastType;
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
 }
 
 const useToastStore = create<{ toast: ToastState | null }>(() => ({ toast: null }));
 
 let nextId = 1;
 
-export function showToast(message: string, type: ToastType = 'success') {
-  useToastStore.setState({ toast: { id: nextId++, message, type } });
+export function showToast(message: string, type: ToastType = 'success', action?: ToastAction) {
+  useToastStore.setState({ toast: { id: nextId++, message, type, action } });
+}
+
+/** Aviso con boton "Deshacer" (por ejemplo tras borrar algo). */
+export function showUndoToast(message: string, onUndo: () => void) {
+  showToast(message, 'info', { label: 'Deshacer', onPress: onUndo });
 }
 
 const FADE_MS = 200;
 const VISIBLE_MS = 2200;
+const VISIBLE_WITH_ACTION_MS = 5000;
 
 /** Se monta una sola vez en la raiz de la app, como ultimo hijo. */
 export function AppToastHost() {
@@ -48,7 +60,7 @@ export function AppToastHost() {
         Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: true }),
         Animated.timing(translateY, { toValue: 0, duration: FADE_MS, useNativeDriver: true }),
       ]),
-      Animated.delay(VISIBLE_MS),
+      Animated.delay(toast.action ? VISIBLE_WITH_ACTION_MS : VISIBLE_MS),
       Animated.parallel([
         Animated.timing(opacity, { toValue: 0, duration: FADE_MS, useNativeDriver: true }),
         Animated.timing(translateY, { toValue: 12, duration: FADE_MS, useNativeDriver: true }),
@@ -66,6 +78,15 @@ export function AppToastHost() {
 
   if (!toast) return null;
 
+  const handleAction = () => {
+    const { action, id } = toast;
+    if (!action) return;
+    action.onPress();
+    useToastStore.setState((s) => (s.toast?.id === id ? { toast: null } : s));
+  };
+
+  const actionColor = COLORS === DARK_COLORS ? COLORS.primaryLight : COLORS.primary;
+
   const icon =
     toast.type === 'error'
       ? { name: 'alert-circle' as const, color: COLORS.danger }
@@ -75,7 +96,7 @@ export function AppToastHost() {
 
   return (
     <Animated.View
-      pointerEvents="none"
+      pointerEvents={toast.action ? 'box-none' : 'none'}
       accessibilityLiveRegion="polite"
       accessibilityRole="alert"
       style={[
@@ -85,6 +106,11 @@ export function AppToastHost() {
     >
       <Ionicons name={icon.name} size={20} color={icon.color} />
       <Text style={styles.text}>{toast.message}</Text>
+      {toast.action && (
+        <TouchableOpacity onPress={handleAction} accessibilityRole="button" hitSlop={8}>
+          <Text style={[styles.actionText, { color: actionColor }]}>{toast.action.label}</Text>
+        </TouchableOpacity>
+      )}
     </Animated.View>
   );
 }
@@ -116,6 +142,11 @@ function makeStyles(C: ColorScheme) {
       color: C.textPrimary,
       fontSize: FONTS.sizes.md,
       fontWeight: FONTS.weights.medium,
+      fontFamily: FONTS.regular,
+    },
+    actionText: {
+      fontSize: FONTS.sizes.md,
+      fontWeight: FONTS.weights.bold,
       fontFamily: FONTS.regular,
     },
   });

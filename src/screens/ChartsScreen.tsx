@@ -8,6 +8,8 @@ import {
   Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import Button from '../components/Button';
 import { PieChart, BarChart } from 'react-native-gifted-charts';
 import { format, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -39,6 +41,7 @@ const PERIOD_OPTIONS: { value: ChartPeriod; label: string }[] = [
 
 export default function ChartsScreen() {
   const COLORS = useColors();
+  const navigation = useNavigation<any>();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
 
   const [period, setPeriod] = useState<ChartPeriod>('mes');
@@ -122,7 +125,12 @@ export default function ChartsScreen() {
             {period === 'mes' ? 'Desglose semanal' : 'Evolucion mensual'}
           </Text>
           {barData.every((d) => d.value === 0) ? (
-            <Text style={styles.noData}>Sin datos para mostrar</Text>
+            <View>
+              <Text style={styles.noData}>Sin datos para mostrar</Text>
+              <View style={styles.emptyAction}>
+                <Button title="Añadir gasto" icon="add" size="sm" onPress={() => navigation.navigate('AddExpense')} />
+              </View>
+            </View>
           ) : (
             <BarChart
               data={barData}
@@ -151,7 +159,12 @@ export default function ChartsScreen() {
             Por categoria — {format(new Date(), 'MMMM', { locale: es })}
           </Text>
           {pieData.length === 0 ? (
-            <Text style={styles.noData}>Sin gastos este mes</Text>
+            <View>
+              <Text style={styles.noData}>Sin gastos este mes</Text>
+              <View style={styles.emptyAction}>
+                <Button title="Añadir gasto" icon="add" size="sm" onPress={() => navigation.navigate('AddExpense')} />
+              </View>
+            </View>
           ) : (
             <>
               <View style={styles.pieContainer}>
@@ -270,6 +283,7 @@ function makeStyles(C: ColorScheme) {
       textTransform: 'capitalize',
     },
     noData: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg },
+    emptyAction: { alignItems: 'center', marginTop: SPACING.md },
     axisLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs },
     pieContainer: { alignItems: 'center', marginBottom: SPACING.md },
     pieCenter: { alignItems: 'center' },

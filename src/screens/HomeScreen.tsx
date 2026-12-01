@@ -25,6 +25,7 @@ import BudgetProgress from '../components/BudgetProgress';
 import VehicleAlertBanner from '../components/VehicleAlertBanner';
 import ThemeToggle from '../components/ThemeToggle';
 import FloatingAddButton from '../components/FloatingAddButton';
+import Button from '../components/Button';
 
 export default function HomeScreen() {
   const COLORS = useColors();
@@ -227,6 +228,7 @@ export default function HomeScreen() {
               <Text style={styles.emptySubtext}>
                 Pulsa el boton + para añadir tu primer gasto
               </Text>
+              <Button title="Añadir gasto" icon="add" size="sm" onPress={handleAddExpense} style={{ marginTop: SPACING.md }} />
             </View>
           ) : (
             recentExpenses.map((expense) => {

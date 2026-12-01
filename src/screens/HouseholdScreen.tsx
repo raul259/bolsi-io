@@ -1,9 +1,11 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, TextInput,
-  ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, Clipboard, Share,
+  ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { appAlert } from '../components/AppAlert';
+import { showToast } from '../components/AppToast';
+import { shareText, copyText } from '../utils/shareText';
 import Button from '../components/Button';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -191,9 +193,10 @@ export default function HouseholdScreen() {
                   style={styles.codeChip}
                   accessibilityRole="button"
                   accessibilityLabel="Copiar código del hogar"
-                  onPress={() => {
-                    Clipboard.setString(householdCode!);
-                    appAlert('Copiado', `Codigo "${householdCode}" copiado al portapapeles.`);
+                  onPress={async () => {
+                    const ok = await copyText(householdCode!);
+                    if (ok) showToast('Codigo copiado');
+                    else showToast('No se pudo copiar el codigo', 'error');
                   }}
                 >
                   <Text style={styles.activeCode}>{householdCode}</Text>
@@ -244,9 +247,14 @@ export default function HouseholdScreen() {
                 icon="share-outline"
                 fullWidth
                 style={styles.shareBtn}
-                onPress={() => Share.share({
-                  message: `Únete a mi hogar en Bolsi.io con el código: ${householdCode}\n\nDescarga la app e introduce el código en Ajustes → Hogar compartido → Unirse.`,
-                })}
+                onPress={async () => {
+                  const res = await shareText({
+                    title: 'Bolsi.io - Hogar compartido',
+                    message: `Únete a mi hogar en Bolsi.io con el código: ${householdCode}\n\nDescarga la app e introduce el código en Ajustes → Hogar compartido → Unirse.`,
+                  });
+                  if (res === 'copied') showToast('Mensaje copiado al portapapeles');
+                  else if (res === 'failed') showToast('No se pudo compartir', 'error');
+                }}
               />
             </React.Fragment>
           ) : (

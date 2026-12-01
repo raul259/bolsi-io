@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
 import { format, subMonths, isToday, isYesterday, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -22,6 +23,8 @@ import { formatCurrency } from '../utils/formatters';
 import { Expense } from '../types';
 import ExpenseCard from '../components/ExpenseCard';
 import FloatingAddButton from '../components/FloatingAddButton';
+import Button from '../components/Button';
+import { showUndoToast } from '../components/AppToast';
 
 function dateLabel(dateStr: string): string {
   const d = parseISO(dateStr);
@@ -34,10 +37,23 @@ export default function HistoryScreen() {
   const COLORS = useColors();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
 
-  const { expenses: allExpenses, getFilteredExpenses, deleteExpense } = useExpenseStore();
+  const navigation = useNavigation<any>();
+  const { expenses: allExpenses, getFilteredExpenses, deleteExpense, restoreExpense } = useExpenseStore();
   const [search, setSearch] = useState('');
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), 'yyyy-MM'));
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+
+  const handleDelete = (expense: Expense) => {
+    const copy = { ...expense };
+    deleteExpense(expense.id);
+    showUndoToast('Gasto eliminado', () => restoreExpense(copy));
+  };
+
+  const clearFilters = () => {
+    setSearch('');
+    setSelectedMonth(format(new Date(), 'yyyy-MM'));
+    setSelectedCategoryId(null);
+  };
 
   const months = useMemo(() =>
     Array.from({ length: 12 }, (_, i) => {
@@ -184,10 +200,28 @@ export default function HistoryScreen() {
               ? 'Prueba a cambiar los filtros'
               : 'No hay gastos en este periodo'}
           </Text>
+          {allExpenses.length === 0 ? (
+            <Button
+              title="Añadir gasto"
+              icon="add"
+              size="sm"
+              onPress={() => navigation.navigate('AddExpense', {})}
+              style={styles.emptyAction}
+            />
+          ) : (
+            <Button
+              title="Limpiar filtros"
+              variant="secondary"
+              size="sm"
+              onPress={clearFilters}
+              style={styles.emptyAction}
+            />
+          )}
         </View>
       ) : (
         <SectionList
           style={{ flex: 1 }}
+          ListHeaderComponent={<Text style={styles.deleteHint}>Mantén pulsado un gasto para borrarlo</Text>}
           sections={sections}
           keyExtractor={(e) => e.id}
           contentContainerStyle={styles.listContent}
@@ -200,7 +234,7 @@ export default function HistoryScreen() {
             </View>
           )}
           renderItem={({ item }) => (
-            <ExpenseCard expense={item} onDelete={() => deleteExpense(item.id)} />
+            <ExpenseCard expense={item} onDelete={() => handleDelete(item)} />
           )}
         />
       )}
@@ -333,6 +367,8 @@ function makeStyles(C: ColorScheme) {
       paddingVertical: SPACING.xxl,
       gap: SPACING.sm,
     },
+    emptyAction: { marginTop: SPACING.md },
+    deleteHint: { color: C.textMuted, fontSize: FONTS.sizes.xs, textAlign: 'center', marginBottom: SPACING.xs },
     emptyTitle: { color: C.textSecondary, fontSize: FONTS.sizes.lg, fontWeight: FONTS.weights.bold },
     emptySubtext: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center' },
   });
