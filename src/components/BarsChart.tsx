@@ -13,7 +13,8 @@ function formatAxisLabel(label: string): string {
   const n = parseFloat(label);
   if (isNaN(n)) return label;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace('.', ',')}M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+  if (n >= 10_000) return `${Math.round(n / 1_000)}K`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace('.', ',').replace(',0', '')}K`;
   return `${Math.round(n)}`;
 }
 

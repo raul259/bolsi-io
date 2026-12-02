@@ -18,8 +18,9 @@ import Button from '../components/Button';
 import BarsChart from '../components/BarsChart';
 import { useAccountStore } from '../store/accountStore';
 import { getCategoryById } from '../constants/categories';
-import { formatCurrency, formatCompact } from '../utils/formatters';
+import { formatCurrency } from '../utils/formatters';
 import { AccountEntry } from '../types';
+import { paymentMethodLabel } from '../constants/paymentMethods';
 import { monthLabel } from '../utils/chartLabels';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -31,6 +32,12 @@ const PERIOD_OPTIONS: { value: Period; label: string }[] = [
   { value: 'trimestre', label: '3 meses' },
   { value: 'año', label: '12 meses' },
 ];
+
+// Importe con signo explicito; el cero se muestra sin signo
+function signed(amount: number, positiveSign: '+' | '-'): string {
+  if (Math.abs(amount) < 0.005) return formatCurrency(0);
+  return amount > 0 ? positiveSign + formatCurrency(amount) : formatCurrency(amount);
+}
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -115,7 +122,7 @@ export default function AccountScreen() {
           `"${e.description.replace(/"/g, '""')}"`,
           cat?.name ?? e.categoryId,
           e.amount.toFixed(2),
-          e.paymentMethod ?? '',
+          e.paymentMethod ? paymentMethodLabel(e.paymentMethod) : '',
           e.isRecurring ? 'Si' : 'No',
         ].join(',');
       });
@@ -133,20 +140,20 @@ export default function AccountScreen() {
   }, [entries, currentMonth]);
 
   const balanceColor = summary.balance >= 0 ? COLORS.success : COLORS.danger;
-  const balanceSign = summary.balance >= 0 ? '+' : '';
+  
 
   const balanceEl = (
     <View style={[styles.balanceCard, isDesktop && styles.balanceCardDesktop]}>
       <Text style={styles.balanceLabel}>{capitalize(format(new Date(), "MMMM yyyy", { locale: es }))}</Text>
       <Text style={[styles.balanceAmount, { color: balanceColor }]}>
-        {balanceSign}{formatCurrency(summary.balance)}
+        {signed(summary.balance, '+')}
       </Text>
       <View style={styles.balanceRow}>
         <View style={styles.balanceItem}>
           <View style={[styles.balanceDot, { backgroundColor: COLORS.success }]} />
           <Text style={styles.balanceItemLabel}>Ingresos</Text>
           <Text style={[styles.balanceItemAmount, { color: COLORS.success }]}>
-            +{formatCurrency(summary.totalIngresos)}
+            {signed(summary.totalIngresos, '+')}
           </Text>
         </View>
         <View style={styles.balanceSep} />
@@ -154,7 +161,7 @@ export default function AccountScreen() {
           <View style={[styles.balanceDot, { backgroundColor: COLORS.danger }]} />
           <Text style={styles.balanceItemLabel}>Gastos</Text>
           <Text style={[styles.balanceItemAmount, { color: COLORS.danger }]}>
-            -{formatCurrency(summary.totalGastos)}
+            {signed(summary.totalGastos, '-')}
           </Text>
         </View>
       </View>
@@ -248,7 +255,7 @@ export default function AccountScreen() {
                   return (
                     <View key={m.month} style={styles.evolutionItem}>
                       <Text style={[styles.evolutionBalance, { color: isPos ? COLORS.success : COLORS.danger }]}>
-                        {isPos ? '+' : ''}{formatCompact(m.balance)}
+                        {signed(m.balance, '+')}
                       </Text>
                       <Text style={styles.evolutionLabel}>{m.label}</Text>
                     </View>
@@ -270,7 +277,7 @@ export default function AccountScreen() {
             <Ionicons name="wallet-outline" size={48} color={COLORS.textMuted} />
             <Text style={styles.emptyTitle}>Sin movimientos</Text>
             <Text style={styles.emptyText}>
-              Pulsa el botón + para registrar tu primer ingreso o gasto.
+              Usa los botones Gasto o Ingreso para registrar tu primer movimiento.
             </Text>
             <View style={styles.emptyActions}>
               <Button
@@ -318,7 +325,7 @@ export default function AccountScreen() {
                       <Text style={styles.entryDesc} numberOfLines={1}>{entry.description}</Text>
                       <Text style={styles.entryCat} numberOfLines={1}>
                         {cat?.name ?? entry.categoryId}
-                        {entry.paymentMethod ? ` · ${entry.paymentMethod}` : ''}
+                        {entry.paymentMethod ? ` · ${paymentMethodLabel(entry.paymentMethod)}` : ''}
                         {entry.isRecurring ? ' · Fijo' : ''}
                       </Text>
                     </View>
@@ -405,7 +412,7 @@ function makeStyles(C: ColorScheme) {
     noData: { color: C.textMuted, fontSize: FONTS.sizes.sm, textAlign: 'center', paddingVertical: SPACING.lg, ...font('regular') },
     axisLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
     evolutionRow: { flexDirection: 'row', gap: SPACING.md, paddingBottom: SPACING.xs },
-    evolutionItem: { alignItems: 'center', minWidth: 64 },
+    evolutionItem: { alignItems: 'center', minWidth: 84 },
     evolutionBalance: { fontSize: FONTS.sizes.sm, ...font('bold'), fontVariant: ['tabular-nums'] },
     evolutionLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 2, ...font('regular') },
     listHeader: {

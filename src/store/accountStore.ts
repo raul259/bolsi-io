@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccountEntry, AccountMonthSummary } from '../types';
 import { format, subMonths } from 'date-fns';
+import { monthLabel } from '../utils/chartLabels';
 import uuid from 'react-native-uuid';
 import { syncDelete, syncSet } from '../sync/householdSync';
 import { missingRecurringCopies } from '../utils/recurring';
@@ -107,7 +108,7 @@ export const useAccountStore = create<AccountState>()(
         return Array.from({ length: months }, (_, i) => {
           const date = subMonths(new Date(), months - 1 - i);
           const month = format(date, 'yyyy-MM');
-          const label = format(date, 'MMM yy');
+          const label = `${monthLabel(date, false)} ${format(date, 'yy')}`;
           const summary = get().getMonthSummary(month);
           acumulado += summary.balance;
           return {
