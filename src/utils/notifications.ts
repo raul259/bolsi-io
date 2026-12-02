@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { formatCurrency } from './formatters';
 import { logger } from './logger';
+import { showToast } from '../components/AppToast';
 
 const EXPENSE_REMINDER_ID = 'expense-reminder';
 const DEFAULT_CHANNEL_ID = 'default';
@@ -51,14 +52,49 @@ export async function cancelExpenseReminder(): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(EXPENSE_REMINDER_ID).catch(() => {});
 }
 
+export type WebNotificationStatus = 'granted' | 'denied' | 'default' | 'unsupported';
+
+// Estado del permiso de notificaciones del navegador
+export function webNotificationStatus(): WebNotificationStatus {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+  return Notification.permission as WebNotificationStatus;
+}
+
+export async function requestWebNotificationPermission(): Promise<WebNotificationStatus> {
+  if (webNotificationStatus() === 'unsupported') return 'unsupported';
+  try {
+    await Notification.requestPermission();
+  } catch {
+    // algunos navegadores antiguos no devuelven promesa o lanzan
+  }
+  return webNotificationStatus();
+}
+
 export async function sendBudgetAlert(
   categoryName: string,
   percent: number,
   spent: number,
   budget: number
 ): Promise<void> {
-  if (Platform.OS === 'web') return;
   const isOver = percent >= 100;
+  if (Platform.OS === 'web') {
+    const title = isOver ? 'Presupuesto superado' : 'Presupuesto al límite';
+    const body = isOver
+      ? `${categoryName}: has gastado ${formatCurrency(spent)} de ${formatCurrency(budget)} (${Math.round(percent)}%)`
+      : `${categoryName}: llevas el ${Math.round(percent)}% del presupuesto (${formatCurrency(spent)} de ${formatCurrency(budget)})`;
+    if (webNotificationStatus() === 'granted') {
+      try {
+        // tag unico por categoria, umbral y mes para no duplicar avisos
+        const tag = `budget-${categoryName}-${isOver ? 'over' : 'alert'}-${new Date().toISOString().slice(0, 7)}`;
+        new Notification(title, { body, icon: '/apple-touch-icon.png', tag });
+        return;
+      } catch {
+        // el constructor lanza en algunos navegadores moviles: cae al toast
+      }
+    }
+    showToast(`${title}: ${body}`, 'info');
+    return;
+  }
   try {
     await Notifications.scheduleNotificationAsync({
       content: {

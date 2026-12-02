@@ -15,7 +15,13 @@ import { appAlert } from '../components/AppAlert';
 import Button from '../components/Button';
 import { logger, ErrorLog } from '../utils/logger';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { scheduleExpenseReminder, cancelExpenseReminder } from '../utils/notifications';
+import {
+  scheduleExpenseReminder,
+  cancelExpenseReminder,
+  webNotificationStatus,
+  requestWebNotificationPermission,
+  WebNotificationStatus,
+} from '../utils/notifications';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, NavigationProp } from '@react-navigation/native';
@@ -53,7 +59,33 @@ export default function SettingsScreen() {
   const { vehicles, resetAll: resetVehicles } = useVehicleStore();
   const accountEntries = useAccountStore((s) => s.entries);
   const isWeb = Platform.OS === 'web';
-  const WEB_UNAVAILABLE = 'No disponible en la version web';
+  const [webNotifStatus, setWebNotifStatus] = useState<WebNotificationStatus>('unsupported');
+  useEffect(() => {
+    if (isWeb) setWebNotifStatus(webNotificationStatus());
+  }, [isWeb]);
+
+  // Subtitulo de alertas de presupuesto en web segun el permiso del navegador
+  const webBudgetSub = !budgetAlertsEnabled
+    ? 'Desactivadas'
+    : webNotifStatus === 'granted'
+    ? 'Avisos del navegador activados'
+    : webNotifStatus === 'default'
+    ? 'Te pediremos permiso al activarla'
+    : webNotifStatus === 'denied'
+    ? 'Bloqueadas en el navegador · aviso dentro de la app'
+    : 'Aviso dentro de la app';
+
+  const handleToggleBudgetAlerts = useCallback(async (val: boolean) => {
+    toggleBudgetAlerts();
+    if (!isWeb || !val) return;
+    const status = await requestWebNotificationPermission();
+    setWebNotifStatus(status);
+    if (status === 'denied' || status === 'unsupported') {
+      showToast('El navegador bloquea las notificaciones. Verás el aviso dentro de la app.', 'info');
+    }
+  }, [toggleBudgetAlerts, isWeb]);
+
+  const WEB_ONLY_ANDROID = 'Solo en la app de Android';
 
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -345,42 +377,41 @@ export default function SettingsScreen() {
             <Ionicons name="notifications-outline" size={20} color={COLORS.textSecondary} />
             <View style={{ flex: 1 }}>
               <Text style={styles.settingsLabel}>Alertas de presupuesto</Text>
-              <Text style={styles.settingsSubLabel}>{isWeb ? WEB_UNAVAILABLE : 'Avisa al alcanzar el limite'}</Text>
+              <Text style={styles.settingsSubLabel}>{isWeb ? webBudgetSub : 'Avisa al alcanzar el limite'}</Text>
             </View>
             <Switch
-              disabled={isWeb}
               value={budgetAlertsEnabled}
-              onValueChange={toggleBudgetAlerts}
+              onValueChange={handleToggleBudgetAlerts}
               trackColor={{ false: COLORS.border, true: COLORS.primary + '80' }}
               thumbColor={budgetAlertsEnabled ? COLORS.primary : COLORS.textMuted}
             />
           </View>
-          <View style={styles.settingsItem}>
+          <View style={[styles.settingsItem, isWeb && styles.settingsItemOff]}>
             <Ionicons name="car-outline" size={20} color={COLORS.textSecondary} />
             <View style={{ flex: 1 }}>
               <Text style={styles.settingsLabel}>Recordatorios de vehiculo</Text>
-              <Text style={styles.settingsSubLabel}>{isWeb ? WEB_UNAVAILABLE : 'ITV y seguro: 7 dias antes y el mismo dia'}</Text>
+              <Text style={styles.settingsSubLabel}>{isWeb ? WEB_ONLY_ANDROID : 'ITV y seguro: 7 dias antes y el mismo dia'}</Text>
             </View>
             <Switch
               disabled={isWeb}
-              value={vehicleRemindersEnabled}
+              value={isWeb ? false : vehicleRemindersEnabled}
               onValueChange={toggleVehicleReminders}
               trackColor={{ false: COLORS.border, true: COLORS.primary + '80' }}
-              thumbColor={vehicleRemindersEnabled ? COLORS.primary : COLORS.textMuted}
+              thumbColor={!isWeb && vehicleRemindersEnabled ? COLORS.primary : COLORS.textMuted}
             />
           </View>
-          <View style={[styles.settingsItem, { borderBottomWidth: 0 }]}>
+          <View style={[styles.settingsItem, { borderBottomWidth: 0 }, isWeb && styles.settingsItemOff]}>
             <Ionicons name="time-outline" size={20} color={COLORS.textSecondary} />
             <View style={{ flex: 1 }}>
               <Text style={styles.settingsLabel}>Recordatorio de gastos</Text>
-              <Text style={styles.settingsSubLabel}>{isWeb ? WEB_UNAVAILABLE : 'Avisa solo si llevas 1h sin anotar un gasto'}</Text>
+              <Text style={styles.settingsSubLabel}>{isWeb ? WEB_ONLY_ANDROID : 'Avisa solo si llevas 1h sin anotar un gasto'}</Text>
             </View>
             <Switch
               disabled={isWeb}
-              value={expenseReminderEnabled}
+              value={isWeb ? false : expenseReminderEnabled}
               onValueChange={handleToggleExpenseReminder}
               trackColor={{ false: COLORS.border, true: COLORS.primary + '80' }}
-              thumbColor={expenseReminderEnabled ? COLORS.primary : COLORS.textMuted}
+              thumbColor={!isWeb && expenseReminderEnabled ? COLORS.primary : COLORS.textMuted}
             />
           </View>
         </View>
@@ -730,6 +761,7 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
+    settingsItemOff: { opacity: 0.5 },
     settingsLabel: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('regular') },
     settingsSubLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 1, ...font('regular') },
     settingsBadge: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginRight: 4, ...font('regular') },

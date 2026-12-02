@@ -24,12 +24,36 @@ export interface ToastAction {
   onPress: () => void;
 }
 
-const useToastStore = create<{ toast: ToastState | null }>(() => ({ toast: null }));
+// Cola sencilla: un toast visible y hasta MAX_QUEUE pendientes
+const MAX_QUEUE = 3;
+
+const useToastStore = create<{ toast: ToastState | null; queue: ToastState[] }>(() => ({
+  toast: null,
+  queue: [],
+}));
 
 let nextId = 1;
 
 export function showToast(message: string, type: ToastType = 'success', action?: ToastAction) {
-  useToastStore.setState({ toast: { id: nextId++, message, type, action } });
+  const { toast, queue } = useToastStore.getState();
+  // Sin duplicados: ni sobre el visible ni sobre los pendientes
+  if (toast?.message === message || queue.some((q) => q.message === message)) return;
+  const next: ToastState = { id: nextId++, message, type, action };
+  if (!toast) {
+    useToastStore.setState({ toast: next });
+    return;
+  }
+  // Descarta los mas antiguos pendientes si se supera el limite
+  useToastStore.setState({ queue: [...queue, next].slice(-MAX_QUEUE) });
+}
+
+// Cierra el toast con ese id y pasa al siguiente de la cola
+function dismissToast(id: number) {
+  useToastStore.setState((s) => {
+    if (s.toast?.id !== id) return s;
+    const [next, ...rest] = s.queue;
+    return { toast: next ?? null, queue: rest };
+  });
 }
 
 /** Aviso con boton "Deshacer" (por ejemplo tras borrar algo). */
@@ -68,9 +92,7 @@ export function AppToastHost() {
     ]);
 
     animation.start(({ finished }) => {
-      if (finished) {
-        useToastStore.setState((s) => (s.toast?.id === toast.id ? { toast: null } : s));
-      }
+      if (finished) dismissToast(toast.id);
     });
 
     return () => animation.stop();
@@ -82,7 +104,7 @@ export function AppToastHost() {
     const { action, id } = toast;
     if (!action) return;
     action.onPress();
-    useToastStore.setState((s) => (s.toast?.id === id ? { toast: null } : s));
+    dismissToast(id);
   };
 
   const actionColor = COLORS.isDark ? '#0F766E' : '#5EEAD4';
