@@ -20,7 +20,7 @@ import { useExpenseStore } from '../store/expenseStore';
 import { useBudgetStore } from '../store/budgetStore';
 import { useVehicleStore } from '../store/vehicleStore';
 import { formatCurrency, formatCompact } from '../utils/formatters';
-import { projectMonthEnd } from '../utils/calculations';
+import { projectMonthEnd, MIN_PROJECTION_DAYS } from '../utils/calculations';
 import { getCategoryById } from '../constants/categories';
 import BudgetProgress from '../components/BudgetProgress';
 import VehicleAlertBanner from '../components/VehicleAlertBanner';
@@ -183,14 +183,21 @@ export default function HomeScreen() {
           <View style={styles.projectionCard}>
             <View style={styles.projectionLeft}>
               <Ionicons name="trending-up-outline" size={18} color={COLORS.info} />
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.projectionLabel}>Proyección fin de mes</Text>
-                <Text style={styles.projectionSub}>
-                  {formatCompact(projection.dailyAverage)}/día · {projection.daysRemaining === 1 ? 'queda 1 día' : `quedan ${projection.daysRemaining} días`}
-                </Text>
+                {projection.daysPassed < MIN_PROJECTION_DAYS ? (
+                  <Text style={styles.projectionWait}>Disponible a partir del día {MIN_PROJECTION_DAYS}</Text>
+                ) : (
+                  <Text style={styles.projectionSub}>
+                    {summary.recurringTotal > 0 ? `Fijos ${formatCurrency(summary.recurringTotal)} + variables` : 'Variables'}{' '}
+                    ~{formatCurrency(projection.dailyAverage)}/día · {projection.daysRemaining === 1 ? 'queda 1 día' : `quedan ${projection.daysRemaining} días`}
+                  </Text>
+                )}
               </View>
             </View>
-            <Text style={styles.projectionAmount}>{formatCurrency(projection.projected)}</Text>
+            {projection.daysPassed >= MIN_PROJECTION_DAYS && (
+              <Text style={styles.projectionAmount}>{formatCurrency(projection.projected)}</Text>
+            )}
           </View>
         )}
     </>
@@ -437,6 +444,7 @@ function makeStyles(C: ColorScheme, bp: Breakpoint) {
     projectionLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flex: 1 },
     projectionLabel: { color: C.textPrimary, fontSize: FONTS.sizes.sm, ...font('semibold') },
     projectionSub: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular'), marginTop: 1 },
+    projectionWait: { color: C.textSecondary, fontSize: FONTS.sizes.xs, ...font('regular'), marginTop: 1 },
     projectionAmount: {
       color: C.info,
       fontSize: FONTS.sizes.md,

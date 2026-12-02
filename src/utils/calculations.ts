@@ -14,26 +14,31 @@ import { format, getDaysInMonth, getDate, subMonths } from 'date-fns';
  * Si no se separaran, un gasto fijo grande pagado el dia 1 (ej. alquiler)
  * inflaria el promedio diario como si fuera a repetirse cada dia del mes,
  * disparando la proyeccion a cifras absurdas.
+ *
+ * Formula: fijos + (variables / dias transcurridos) * dias del mes.
+ * Con menos de MIN_PROJECTION_DAYS dias la estimacion no es fiable.
  */
+export const MIN_PROJECTION_DAYS = 3;
 export function projectMonthEnd(
   recurringTotal: number,
   variableTotal: number,
-  month: string
+  month: string,
+  today: Date = new Date()
 ): {
   projected: number;
   dailyAverage: number;
   daysRemaining: number;
+  daysPassed: number;
 } {
   const [year, m] = month.split('-').map(Number);
-  const today = new Date();
   const daysInMonth = getDaysInMonth(new Date(year, m - 1, 1));
-  const daysPassed = getDate(today);
+  const daysPassed = Math.max(getDate(today), 1);
   const daysRemaining = daysInMonth - daysPassed;
 
   const dailyAverage = daysPassed > 0 ? variableTotal / daysPassed : 0;
   const projected = recurringTotal + variableTotal + dailyAverage * daysRemaining;
 
-  return { projected, dailyAverage, daysRemaining };
+  return { projected, dailyAverage, daysRemaining, daysPassed };
 }
 
 /**
