@@ -17,6 +17,7 @@ import { es } from 'date-fns/locale';
 
 import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useCurrency } from '../hooks/useCurrency';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import Button from '../components/Button';
 import FloatingAddButton from '../components/FloatingAddButton';
@@ -33,6 +34,7 @@ function toISO(ddmmyyyy: string): string | undefined {
 
 export default function VehicleScreen() {
   const COLORS = useColors();
+  useCurrency();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
   const bp = useBreakpoint();
   const isDesktop = bp === 'desktop';

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useCurrency } from '../hooks/useCurrency';
 import { Category } from '../types';
 import { formatCurrency } from '../utils/formatters';
 
@@ -22,6 +23,7 @@ interface Props {
 
 export default function BudgetProgress({ category, usage }: Props) {
   const COLORS = useColors();
+  useCurrency();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
 
   const barColor = usage.isOver ? COLORS.danger : usage.isAlert ? COLORS.warning : COLORS.primary;

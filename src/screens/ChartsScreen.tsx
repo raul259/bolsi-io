@@ -19,6 +19,7 @@ import { es } from 'date-fns/locale';
 import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font, categoryTint } from '../constants/theme';
 import FloatingAddButton from '../components/FloatingAddButton';
 import { useColors } from '../hooks/useColors';
+import { useCurrency } from '../hooks/useCurrency';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { useExpenseStore } from '../store/expenseStore';
 import { getCategoryById } from '../constants/categories';
@@ -109,6 +110,7 @@ const PERIOD_OPTIONS: { value: ChartPeriod; label: string }[] = [
 
 export default function ChartsScreen() {
   const COLORS = useColors();
+  useCurrency();
   const navigation = useNavigation<any>();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
 

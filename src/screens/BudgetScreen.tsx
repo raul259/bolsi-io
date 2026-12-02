@@ -16,6 +16,8 @@ import { format } from 'date-fns';
 
 import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useCurrency } from '../hooks/useCurrency';
+import { currencySymbol } from '../constants/currencies';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { useBudgetStore } from '../store/budgetStore';
 import { useExpenseStore } from '../store/expenseStore';
@@ -27,6 +29,7 @@ import FloatingAddButton from '../components/FloatingAddButton';
 
 export default function BudgetScreen() {
   const COLORS = useColors();
+  const currency = useCurrency();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
   const insets = useSafeAreaInsets();
   const bp = useBreakpoint();
@@ -252,7 +255,7 @@ export default function BudgetScreen() {
               </View>
             </ScrollView>
 
-            <Text style={styles.fieldLabel}>Limite mensual (€)</Text>
+            <Text style={styles.fieldLabel}>Limite mensual ({currencySymbol(currency)})</Text>
             {errors.amount && <Text style={styles.errorText}>{errors.amount}</Text>}
             <TextInput
               style={[styles.input, errors.amount ? { borderColor: COLORS.danger } : null]}

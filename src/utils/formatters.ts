@@ -1,3 +1,6 @@
+import { useSettingsStore } from '../store/settingsStore';
+import { currencySymbol } from '../constants/currencies';
+
 // ============================================================
 // UTILIDADES DE FORMATO
 // ============================================================
@@ -6,13 +9,38 @@
  * Formatea un numero como moneda en euros.
  * Ej: 1250.5 -> "1.250,50 €"
  */
-export function formatCurrency(amount: number, currency = 'EUR', locale = 'es-ES'): string {
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+const currencyFormatters = new Map<string, Intl.NumberFormat | null>();
+
+// Formateador cacheado por moneda y locale; narrowSymbol -> symbol -> null (sin soporte)
+function getCurrencyFormatter(cur: string, locale: string): Intl.NumberFormat | null {
+  const key = `${locale}|${cur}`;
+  if (currencyFormatters.has(key)) return currencyFormatters.get(key) ?? null;
+  let fmt: Intl.NumberFormat | null = null;
+  for (const display of ['narrowSymbol', 'symbol'] as const) {
+    try {
+      const digits = new Intl.NumberFormat('es-ES', { style: 'currency', currency: cur }).resolvedOptions()
+        .maximumFractionDigits;
+      fmt = new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency: cur,
+        currencyDisplay: display,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+      break;
+    } catch {
+      fmt = null;
+    }
+  }
+  currencyFormatters.set(key, fmt);
+  return fmt;
+}
+
+export function formatCurrency(amount: number, currency?: string, locale = 'es-ES'): string {
+  const cur = currency ?? useSettingsStore.getState().currency;
+  const fmt = getCurrencyFormatter(cur, locale);
+  if (fmt) return fmt.format(amount);
+  return `${amount.toFixed(2).replace('.', ',')} ${cur}`;
 }
 
 /**
@@ -38,7 +66,7 @@ export function getMonthName(month: string): string {
  * Ej: 1.659 -> "1,66 €/L"
  */
 export function formatPricePerLiter(price: number): string {
-  return `${price.toFixed(3).replace('.', ',')} €/L`;
+  return `${price.toFixed(3).replace('.', ',')} ${currencySymbol(useSettingsStore.getState().currency)}/L`;
 }
 
 /**
@@ -47,7 +75,7 @@ export function formatPricePerLiter(price: number): string {
  */
 export function formatCompact(amount: number): string {
   if (amount >= 1000) {
-    return `${(amount / 1000).toFixed(2).replace('.', ',')}k €`;
+    return `${(amount / 1000).toFixed(2).replace('.', ',')}k ${currencySymbol(useSettingsStore.getState().currency)}`;
   }
   return formatCurrency(amount);
 }

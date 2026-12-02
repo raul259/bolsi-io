@@ -12,6 +12,8 @@ import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '..
 import Button from '../components/Button';
 import { showToast } from '../components/AppToast';
 import { useColors } from '../hooks/useColors';
+import { useCurrency } from '../hooks/useCurrency';
+import { currencySymbol } from '../constants/currencies';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { CATEGORIES, INCOME_CATEGORIES } from '../constants/categories';
 import { useAccountStore } from '../store/accountStore';
@@ -53,6 +55,7 @@ const PAYMENT_METHODS: { value: PaymentMethod; label: string; icon: string }[] =
 
 export default function AddEntryScreen() {
   const COLORS = useColors();
+  const currency = useCurrency();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
   const bp = useBreakpoint();
   const contentWidth = useContentWidthStyle();
@@ -208,7 +211,7 @@ export default function AddEntryScreen() {
               maxLength={12}
               autoFocus={!editEntry}
             />
-            <Text style={styles.currencySymbol}>€</Text>
+            <Text style={styles.currencySymbol}>{currencySymbol(currency)}</Text>
           </View>
           {showErrors && !amountValid && (
             <Text style={[styles.errorText, styles.amountError]}>Introduce un importe mayor que 0</Text>

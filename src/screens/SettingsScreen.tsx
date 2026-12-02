@@ -32,6 +32,7 @@ import { useBudgetStore } from '../store/budgetStore';
 import { useVehicleStore } from '../store/vehicleStore';
 import { useAccountStore } from '../store/accountStore';
 import { showToast } from '../components/AppToast';
+import { CURRENCIES, currencySymbol } from '../constants/currencies';
 import { shareText } from '../utils/shareText';
 
 export default function SettingsScreen() {
@@ -42,7 +43,8 @@ export default function SettingsScreen() {
   const formWidth = [contentWidth, bp !== 'phone' && { maxWidth: 640 }];
   const modalBoxStyle = bp === 'phone' ? undefined : { width: '100%' as const, maxWidth: 480, alignSelf: 'center' as const };
   const { isDark, toggleTheme } = useThemeStore();
-  const { budgetAlertsEnabled, vehicleRemindersEnabled, expenseReminderEnabled, toggleBudgetAlerts, toggleVehicleReminders, toggleExpenseReminder } = useSettingsStore();
+  const { budgetAlertsEnabled, vehicleRemindersEnabled, expenseReminderEnabled, toggleBudgetAlerts, toggleVehicleReminders, toggleExpenseReminder, currency, setCurrency } = useSettingsStore();
+  const [showCurrencyModal, setShowCurrencyModal] = useState(false);
 
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { householdCode } = useHouseholdStore();
@@ -290,7 +292,7 @@ export default function SettingsScreen() {
         {/* Apariencia */}
         <Text style={styles.sectionTitle}>Apariencia</Text>
         <View style={styles.settingsGroup}>
-          <View style={[styles.settingsItem, { borderBottomWidth: 0 }]}>
+          <View style={styles.settingsItem}>
             <Ionicons name={isDark ? 'moon' : 'sunny'} size={20} color={COLORS.textSecondary} />
             <Text style={styles.settingsLabel}>Modo oscuro</Text>
             <View style={{ flex: 1 }} />
@@ -301,6 +303,18 @@ export default function SettingsScreen() {
               thumbColor={isDark ? COLORS.primary : COLORS.textMuted}
             />
           </View>
+          <TouchableOpacity
+            style={[styles.settingsItem, { borderBottomWidth: 0 }]}
+            onPress={() => setShowCurrencyModal(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Cambiar moneda"
+          >
+            <Ionicons name="cash-outline" size={20} color={COLORS.textSecondary} />
+            <Text style={styles.settingsLabel}>Moneda</Text>
+            <View style={{ flex: 1 }} />
+            <Text style={styles.settingsBadge}>{currency} · {currencySymbol(currency)}</Text>
+            <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+          </TouchableOpacity>
         </View>
 
         {/* Datos */}
@@ -587,6 +601,49 @@ export default function SettingsScreen() {
         </SafeAreaView>
       </Modal>
 
+      {/* Modal Moneda */}
+      <Modal visible={showCurrencyModal} transparent animationType="fade" onRequestClose={() => setShowCurrencyModal(false)}>
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowCurrencyModal(false)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.currencyBox}>
+            <Text style={styles.currencyTitle}>Moneda</Text>
+            <Text style={styles.currencyNote}>
+              Solo cambia el símbolo y el formato. Los importes no se convierten.
+            </Text>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {CURRENCIES.map((c) => {
+                const selected = c.code === currency;
+                return (
+                  <TouchableOpacity
+                    key={c.code}
+                    style={styles.currencyRow}
+                    onPress={() => {
+                      setCurrency(c.code);
+                      setShowCurrencyModal(false);
+                      showToast(`Moneda cambiada a ${c.name}`, 'success');
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.currencyName}>{c.name}</Text>
+                      <Text style={styles.currencyCode}>{c.code}</Text>
+                    </View>
+                    <Text style={styles.currencySym}>{currencySymbol(c.code)}</Text>
+                    <View style={styles.currencyCheck}>
+                      {selected && <Ionicons name="checkmark" size={18} color={COLORS.primary} />}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
       {/* Modal Acerca de */}
       <Modal visible={showAboutModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
@@ -759,6 +816,31 @@ function makeStyles(C: ColorScheme) {
       padding: SPACING.lg,
       alignItems: 'center',
     },
+    currencyBox: {
+      backgroundColor: C.bgCard,
+      borderRadius: BORDER_RADIUS.md,
+      borderWidth: 1,
+      borderColor: C.border,
+      padding: SPACING.lg,
+      width: '100%',
+      maxWidth: 420,
+      maxHeight: '85%',
+      alignSelf: 'center',
+    },
+    currencyTitle: { color: C.textPrimary, fontSize: FONTS.sizes.xl, ...font('heavy'), marginBottom: SPACING.xs },
+    currencyNote: { color: C.textSecondary, fontSize: FONTS.sizes.sm, lineHeight: 20, marginBottom: SPACING.md, ...font('regular') },
+    currencyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: SPACING.sm,
+      gap: SPACING.sm,
+      borderTopWidth: 1,
+      borderTopColor: C.border,
+    },
+    currencyName: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('regular') },
+    currencyCode: { color: C.textMuted, fontSize: FONTS.sizes.xs, ...font('regular') },
+    currencySym: { color: C.textSecondary, fontSize: FONTS.sizes.md, ...font('semibold') },
+    currencyCheck: { width: 20, alignItems: 'center' },
     modalIconRow: { marginBottom: SPACING.sm },
     appIconBox: {
       width: 72,

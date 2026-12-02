@@ -21,6 +21,7 @@ import { es } from 'date-fns/locale';
 
 import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font, categoryTint } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useCurrency } from '../hooks/useCurrency';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { useExpenseStore } from '../store/expenseStore';
 import { CATEGORIES } from '../constants/categories';
@@ -84,6 +85,7 @@ function dateLabel(dateStr: string): string {
 
 export default function HistoryScreen() {
   const COLORS = useColors();
+  useCurrency();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
 
   const navigation = useNavigation<any>();

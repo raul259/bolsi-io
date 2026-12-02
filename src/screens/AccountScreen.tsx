@@ -13,6 +13,7 @@ import { es } from 'date-fns/locale';
 
 import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useCurrency } from '../hooks/useCurrency';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import Button from '../components/Button';
 import BarsChart from '../components/BarsChart';
@@ -69,6 +70,7 @@ function groupEntriesByDate(entries: AccountEntry[]): Array<{ label: string; ent
 
 export default function AccountScreen() {
   const COLORS = useColors();
+  useCurrency();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
   const navigation = useNavigation<any>();
   const bp = useBreakpoint();

@@ -15,6 +15,7 @@ import { es } from 'date-fns/locale';
 
 import { SPACING, FONTS, BORDER_RADIUS, ColorScheme, font, categoryTint } from '../constants/theme';
 import { useColors } from '../hooks/useColors';
+import { useCurrency } from '../hooks/useCurrency';
 import { useExpenseStore } from '../store/expenseStore';
 import { useBudgetStore } from '../store/budgetStore';
 import { useVehicleStore } from '../store/vehicleStore';
@@ -30,6 +31,7 @@ import { useBreakpoint, useContentWidthStyle, Breakpoint } from '../hooks/useBre
 
 export default function HomeScreen() {
   const COLORS = useColors();
+  useCurrency();
   const bp = useBreakpoint();
   const isDesktop = bp === 'desktop';
   const contentWidthStyle = useContentWidthStyle();

@@ -19,6 +19,8 @@ import { SPACING, FONTS, BORDER_RADIUS, LABEL_TEXT, ColorScheme, font } from '..
 import Button from '../components/Button';
 import { showToast } from '../components/AppToast';
 import { useColors } from '../hooks/useColors';
+import { useCurrency } from '../hooks/useCurrency';
+import { currencySymbol } from '../constants/currencies';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { CATEGORIES } from '../constants/categories';
 import { useExpenseStore } from '../store/expenseStore';
@@ -57,6 +59,7 @@ function parseValidDate(text: string): Date | null {
 
 export default function AddExpenseScreen() {
   const COLORS = useColors();
+  const currency = useCurrency();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
   const bp = useBreakpoint();
   const contentWidth = useContentWidthStyle();
@@ -176,7 +179,7 @@ export default function AddExpenseScreen() {
               maxLength={12}
               autoFocus
             />
-            <Text style={styles.currencySymbol}>€</Text>
+            <Text style={styles.currencySymbol}>{currencySymbol(currency)}</Text>
           </View>
           {showErrors && !amountValid && (
             <Text style={[styles.errorText, { textAlign: 'center', marginBottom: SPACING.sm }]}>
@@ -298,7 +301,7 @@ export default function AddExpenseScreen() {
                   />
                 </View>
                 <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text style={styles.sublabel}>€/Litro</Text>
+                  <Text style={styles.sublabel}>{currencySymbol(currency)}/Litro</Text>
                   <TextInput
                     style={styles.input}
                     value={pricePerLiter}
