@@ -21,7 +21,7 @@ import { useBudgetStore } from '../store/budgetStore';
 import { useVehicleStore } from '../store/vehicleStore';
 import { formatCurrency, formatCompact } from '../utils/formatters';
 import { projectMonthEnd, MIN_PROJECTION_DAYS } from '../utils/calculations';
-import { getCategoryById } from '../constants/categories';
+import { getCategoryById, budgetSpent, isGeneralBudget } from '../constants/categories';
 import BudgetProgress from '../components/BudgetProgress';
 import VehicleAlertBanner from '../components/VehicleAlertBanner';
 import ThemeToggle from '../components/ThemeToggle';
@@ -61,7 +61,11 @@ export default function HomeScreen() {
     () => expenses.filter((e) => e.date.startsWith(currentMonth)).length,
     [currentMonth, expenses]
   );
-  const monthBudgets = useMemo(() => getBudgetsByMonth(currentMonth), [currentMonth, budgets]);
+  const monthBudgets = useMemo(
+    // el general va primero
+    () => getBudgetsByMonth(currentMonth).slice().sort((a, b) => Number(isGeneralBudget(b)) - Number(isGeneralBudget(a))),
+    [currentMonth, budgets]
+  );
   const projection = useMemo(
     () => projectMonthEnd(summary.recurringTotal, summary.variableTotal, currentMonth),
     [summary.recurringTotal, summary.variableTotal, currentMonth]
@@ -70,11 +74,11 @@ export default function HomeScreen() {
   const budgetAlerts = useMemo(() => {
     return monthBudgets
       .map((b) => {
-        const usage = getBudgetUsage(b.categoryId, currentMonth, summary.byCategory[b.categoryId] ?? 0);
+        const usage = getBudgetUsage(b.categoryId, currentMonth, budgetSpent(b.categoryId, summary));
         if (!usage) return null;
         if (usage.percent < b.alertAt) return null;
         const category = getCategoryById(b.categoryId);
-        return { budget: b, usage, categoryName: category?.name ?? b.categoryId, isOver: usage.isOver };
+        return { budget: b, usage, categoryName: isGeneralBudget(b) ? 'Presupuesto general' : category?.name ?? b.categoryId, isOver: usage.isOver };
       })
       .filter(Boolean) as { budget: any; usage: any; categoryName: string; isOver: boolean }[];
   }, [monthBudgets, summary, expenses]);
@@ -217,7 +221,7 @@ export default function HomeScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Presupuestos</Text>
             {monthBudgets.map((budget) => {
-              const spent = summary.byCategory[budget.categoryId] ?? 0;
+              const spent = budgetSpent(budget.categoryId, summary);
               const category = getCategoryById(budget.categoryId);
               if (!category) return null;
               const usage = getBudgetUsage(budget.categoryId, currentMonth, spent);
@@ -226,6 +230,7 @@ export default function HomeScreen() {
                   key={budget.id}
                   category={category}
                   usage={usage}
+                  title={isGeneralBudget(budget) ? 'Presupuesto general' : undefined}
                 />
               ) : null;
             })}

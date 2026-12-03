@@ -21,7 +21,7 @@ import { currencySymbol } from '../constants/currencies';
 import { useBreakpoint, useContentWidthStyle } from '../hooks/useBreakpoint';
 import { useBudgetStore } from '../store/budgetStore';
 import { useExpenseStore } from '../store/expenseStore';
-import { CATEGORIES, getCategoryById } from '../constants/categories';
+import { CATEGORIES, getCategoryById, GENERAL_BUDGET_ID, GENERAL_CATEGORY, isGeneralBudget, budgetSpent } from '../constants/categories';
 import { formatCurrency } from '../utils/formatters';
 import Button from '../components/Button';
 import BudgetProgress from '../components/BudgetProgress';
@@ -55,6 +55,8 @@ export default function BudgetScreen() {
   const [errors, setErrors] = useState<{ category?: string; amount?: string }>({});
 
   const monthBudgets = budgets.filter((b) => b.month === currentMonth);
+  const generalBudget = monthBudgets.find(isGeneralBudget);
+  const categoryBudgets = monthBudgets.filter((b) => !isGeneralBudget(b));
   const budgetedCategoryIds = new Set(monthBudgets.map((b) => b.categoryId));
   const availableCategories = CATEGORIES.filter((c) => !budgetedCategoryIds.has(c.id));
 
@@ -77,9 +79,43 @@ export default function BudgetScreen() {
     setErrors({});
   };
 
-  const totalBudget = monthBudgets.reduce((s, b) => s + b.amount, 0);
+  // El general no se suma a los limites por categoria (contaria dos veces)
+  const categorySum = categoryBudgets.reduce((s, b) => s + b.amount, 0);
+  const totalBudget = categoryBudgets.length > 0 ? categorySum : generalBudget?.amount ?? 0;
   const totalSpent = summary.totalSpent;
   const budgetPercent = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
+
+  const renderBudgetItem = (budget: (typeof monthBudgets)[number], grid: boolean) => {
+    const category = getCategoryById(budget.categoryId);
+    if (!category) return null;
+    const spent = budgetSpent(budget.categoryId, summary);
+    const usage = getBudgetUsage(budget.categoryId, currentMonth, spent);
+    if (!usage) return null;
+    const general = isGeneralBudget(budget);
+    return (
+      <View
+        key={budget.id}
+        style={[{ marginBottom: SPACING.sm }, grid && cols > 1 && { width: cardWidth ?? '100%' }]}
+      >
+        <BudgetProgress category={category} usage={usage} title={general ? 'Presupuesto general' : undefined} />
+        <TouchableOpacity
+          style={styles.deleteBudgetBtn}
+          onPress={() =>
+            appAlert(
+              'Eliminar presupuesto',
+              general ? '¿Eliminar el presupuesto general?' : `¿Eliminar el presupuesto de ${category.name}?`,
+              [
+                { text: 'Cancelar', style: 'cancel' },
+                { text: 'Eliminar', style: 'destructive', onPress: () => deleteBudget(budget.id) },
+              ]
+            )
+          }
+        >
+          <Text style={styles.deleteBudgetText}>Eliminar presupuesto</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -123,6 +159,9 @@ export default function BudgetScreen() {
           <Text style={styles.globalPercent}>{budgetPercent.toFixed(0)}% utilizado</Text>
         </View>
 
+        {/* Presupuesto general (destacado) */}
+        {generalBudget && renderBudgetItem(generalBudget, false)}
+
         {/* Presupuestos por categoria */}
         {monthBudgets.length === 0 ? (
           <View style={styles.emptyBox}>
@@ -138,40 +177,12 @@ export default function BudgetScreen() {
               style={{ marginTop: SPACING.sm }}
             />
           </View>
-        ) : (
+        ) : categoryBudgets.length > 0 && (
           <View
             onLayout={onGridLayout}
             style={cols > 1 ? { flexDirection: 'row', flexWrap: 'wrap', columnGap: SPACING.md } : undefined}
           >
-          {monthBudgets.map((budget) => {
-            const category = getCategoryById(budget.categoryId);
-            if (!category) return null;
-            const spent = summary.byCategory[budget.categoryId] ?? 0;
-            const usage = getBudgetUsage(budget.categoryId, currentMonth, spent);
-            return usage ? (
-              <View
-                key={budget.id}
-                style={[{ marginBottom: SPACING.sm }, cols > 1 && { width: cardWidth ?? '100%' }]}
-              >
-                <BudgetProgress category={category} usage={usage} />
-                <TouchableOpacity
-                  style={styles.deleteBudgetBtn}
-                  onPress={() =>
-                    appAlert(
-                      'Eliminar presupuesto',
-                      `¿Eliminar el presupuesto de ${category.name}?`,
-                      [
-                        { text: 'Cancelar', style: 'cancel' },
-                        { text: 'Eliminar', style: 'destructive', onPress: () => deleteBudget(budget.id) },
-                      ]
-                    )
-                  }
-                >
-                  <Text style={styles.deleteBudgetText}>Eliminar presupuesto</Text>
-                </TouchableOpacity>
-              </View>
-            ) : null;
-          })}
+          {categoryBudgets.map((budget) => renderBudgetItem(budget, true))}
           </View>
         )}
 
@@ -230,6 +241,29 @@ export default function BudgetScreen() {
             {errors.category && <Text style={styles.errorText}>{errors.category}</Text>}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.md }}>
               <View style={{ flexDirection: 'row', gap: SPACING.xs }}>
+                {!generalBudget && (
+                  <TouchableOpacity
+                    style={[
+                      styles.catChip,
+                      selectedCategoryId === GENERAL_BUDGET_ID && {
+                        backgroundColor: COLORS.textPrimary,
+                        borderColor: COLORS.textPrimary,
+                      },
+                    ]}
+                    onPress={() => { setSelectedCategoryId(GENERAL_BUDGET_ID); setErrors((e) => ({ ...e, category: undefined })); }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Presupuesto general"
+                  >
+                    <Ionicons
+                      name={GENERAL_CATEGORY.icon as any}
+                      size={14}
+                      color={selectedCategoryId === GENERAL_BUDGET_ID ? COLORS.bg : COLORS.textMuted}
+                    />
+                    <Text style={[styles.catChipText, selectedCategoryId === GENERAL_BUDGET_ID && { color: COLORS.bg }]}>
+                      General
+                    </Text>
+                  </TouchableOpacity>
+                )}
                 {availableCategories.map((cat) => (
                   <TouchableOpacity
                     key={cat.id}
@@ -254,6 +288,9 @@ export default function BudgetScreen() {
                 ))}
               </View>
             </ScrollView>
+            {selectedCategoryId === GENERAL_BUDGET_ID && (
+              <Text style={styles.helpText}>Cuenta todos tus gastos del mes</Text>
+            )}
 
             <Text style={styles.fieldLabel}>Limite mensual ({currencySymbol(currency)})</Text>
             {errors.amount && <Text style={styles.errorText}>{errors.amount}</Text>}
@@ -391,6 +428,7 @@ function makeStyles(C: ColorScheme) {
     pctChipActive: { backgroundColor: C.textPrimary, borderColor: C.textPrimary },
     pctText: { color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
     pctTextActive: { color: C.bg, ...font('bold') },
+    helpText: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: -SPACING.xs, marginBottom: SPACING.md, ...font('regular') },
     errorText: { color: C.danger, fontSize: FONTS.sizes.xs, marginBottom: SPACING.xs, ...font('regular') },
   });
 }

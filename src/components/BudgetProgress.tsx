@@ -19,9 +19,10 @@ interface BudgetUsage {
 interface Props {
   category: Category;
   usage: BudgetUsage;
+  title?: string; // sustituye al nombre de la categoria (p. ej. presupuesto general)
 }
 
-export default function BudgetProgress({ category, usage }: Props) {
+export default function BudgetProgress({ category, usage, title }: Props) {
   const COLORS = useColors();
   useCurrency();
   const styles = useMemo(() => makeStyles(COLORS), [COLORS]);
@@ -36,7 +37,7 @@ export default function BudgetProgress({ category, usage }: Props) {
           <View style={[styles.iconBox, { backgroundColor: category.color + '22' }]}>
             <Ionicons name={category.icon as any} size={16} color={category.color} />
           </View>
-          <Text style={styles.categoryName}>{category.name}</Text>
+          <Text style={styles.categoryName}>{title ?? category.name}</Text>
         </View>
         <View style={styles.right}>
           {usage.isOver && <Ionicons name="warning" size={14} color={COLORS.danger} />}

@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Expense, ExpenseFilters, MonthSummary } from '../types';
 import uuid from 'react-native-uuid';
-import { getCategoryById } from '../constants/categories';
+import { getCategoryById, GENERAL_BUDGET_ID } from '../constants/categories';
 import { syncDelete, syncSet } from '../sync/householdSync';
 import { missingRecurringCopies } from '../utils/recurring';
 import { useSettingsStore } from './settingsStore';
@@ -44,25 +44,28 @@ function checkBudgetAlert(expense: Expense, addedAmount: number = expense.amount
   const { useBudgetStore } = require('./budgetStore');
   const budgetStore = useBudgetStore.getState();
   const month = expense.date.slice(0, 7);
-  const budget = budgetStore.getBudgetForCategory(expense.categoryId, month);
-  if (!budget || budget.amount <= 0) return; // evita dividir entre 0
-
   const allExpenses = useExpenseStore.getState().expenses;
-  const spent = allExpenses
-    .filter((e) => e.categoryId === expense.categoryId && e.date.startsWith(month))
+  const monthExpenses = allExpenses.filter((e) => e.date.startsWith(month));
+
+  // Avisa si el gasto cruza el umbral de alerta o el 100% de un presupuesto
+  const check = (budget: { amount: number; alertAt: number } | undefined, spent: number, name: string) => {
+    if (!budget || budget.amount <= 0) return; // evita dividir entre 0
+    const prevPercent = ((spent - addedAmount) / budget.amount) * 100;
+    const newPercent = (spent / budget.amount) * 100;
+    const crossed = [budget.alertAt, 100].some((t) => prevPercent < t && newPercent >= t);
+    if (crossed) sendBudgetAlert(name, newPercent, spent, budget.amount).catch(() => {});
+  };
+
+  // Presupuesto de la categoria
+  const categorySpent = monthExpenses
+    .filter((e) => e.categoryId === expense.categoryId)
     .reduce((sum, e) => sum + e.amount, 0);
+  const categoryName = getCategoryById(expense.categoryId)?.name ?? expense.categoryId;
+  check(budgetStore.getBudgetForCategory(expense.categoryId, month), categorySpent, categoryName);
 
-  const prevSpent = spent - addedAmount;
-  const prevPercent = (prevSpent / budget.amount) * 100;
-  const newPercent = (spent / budget.amount) * 100;
-
-  const thresholds = [budget.alertAt, 100];
-  const crossed = thresholds.some((t) => prevPercent < t && newPercent >= t);
-  if (!crossed) return;
-
-  const category = getCategoryById(expense.categoryId);
-  const categoryName = category?.name ?? expense.categoryId;
-  sendBudgetAlert(categoryName, newPercent, spent, budget.amount).catch(() => {});
+  // Presupuesto general: total de gastos del mes
+  const totalSpent = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
+  check(budgetStore.getBudgetForCategory(GENERAL_BUDGET_ID, month), totalSpent, 'Presupuesto general');
 }
 
 export const useExpenseStore = create<ExpenseState>()(

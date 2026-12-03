@@ -3,7 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format } from 'date-fns';
 import * as Updates from 'expo-updates';
@@ -159,7 +159,15 @@ export default function AppNavigator() {
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
     <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Navigator
+        screenOptions={{
+          headerShown: false,
+          // Web: limita la altura de la tarjeta para que los ScrollView de las pantallas hagan scroll
+          cardStyle: Platform.OS === 'web'
+            ? ({ flex: 1, height: '100%', minHeight: 0, overflow: 'hidden' } as any)
+            : undefined,
+        }}
+      >
         <Stack.Screen name="Main" component={TabNavigator} />
         <Stack.Screen
           name="AddExpense"

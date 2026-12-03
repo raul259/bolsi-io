@@ -261,8 +261,29 @@ export const CATEGORY_GROUPS: Record<string, { name: string; icon: string; color
   otros: { name: 'Otros', icon: 'ellipsis-horizontal-circle', color: '#94A3B8' },
 };
 
+// Presupuesto general: limite mensual para el total de gastos (no es una categoria de gasto)
+export const GENERAL_BUDGET_ID = 'general';
+
+export const GENERAL_CATEGORY: Category = {
+  id: GENERAL_BUDGET_ID,
+  name: 'General',
+  group: 'otros',
+  icon: 'wallet-outline',
+  color: '#0F766E',
+};
+
+export const isGeneralBudget = (b: { categoryId: string }): boolean => b.categoryId === GENERAL_BUDGET_ID;
+
+// Gasto que cuenta para un presupuesto: el total del mes si es el general, o el de su categoria
+export const budgetSpent = (
+  categoryId: string,
+  summary: { totalSpent: number; byCategory: Record<string, number> }
+): number => (categoryId === GENERAL_BUDGET_ID ? summary.totalSpent : summary.byCategory[categoryId] ?? 0);
+
 export const getCategoryById = (id: string): Category | undefined =>
-  CATEGORIES.find((c) => c.id === id) ?? INCOME_CATEGORIES.find((c) => c.id === id);
+  id === GENERAL_BUDGET_ID
+    ? GENERAL_CATEGORY
+    : CATEGORIES.find((c) => c.id === id) ?? INCOME_CATEGORIES.find((c) => c.id === id);
 
 // ============================================================
 // CATEGORIAS DE INGRESO (para el Libro de Cuentas)
