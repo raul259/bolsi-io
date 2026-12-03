@@ -2,10 +2,14 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CurrencyCode } from '../constants/currencies';
+import type { ImportTemplate } from '../utils/importParser';
 
 interface SettingsState {
   currency: CurrencyCode;
   setCurrency: (code: CurrencyCode) => void;
+  importTemplates: Record<string, ImportTemplate>;
+  saveImportTemplates: (templates: Record<string, ImportTemplate>) => void;
+  removeImportTemplate: (signature: string) => void;
   budgetAlertsEnabled: boolean;
   vehicleRemindersEnabled: boolean;
   expenseReminderEnabled: boolean;
@@ -19,6 +23,15 @@ export const useSettingsStore = create<SettingsState>()(
     (set) => ({
       currency: 'EUR',
       setCurrency: (code) => set({ currency: code }),
+      importTemplates: {},
+      saveImportTemplates: (templates) =>
+        set((s) => ({ importTemplates: { ...s.importTemplates, ...templates } })),
+      removeImportTemplate: (signature) =>
+        set((s) => {
+          const next = { ...s.importTemplates };
+          delete next[signature];
+          return { importTemplates: next };
+        }),
       budgetAlertsEnabled: true,
       vehicleRemindersEnabled: true,
       expenseReminderEnabled: true,

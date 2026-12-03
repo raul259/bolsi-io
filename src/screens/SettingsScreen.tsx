@@ -39,6 +39,25 @@ import { useVehicleStore } from '../store/vehicleStore';
 import { useAccountStore } from '../store/accountStore';
 import { showToast } from '../components/AppToast';
 import { CURRENCIES, currencySymbol } from '../constants/currencies';
+import MonthlyImportPanel from '../components/MonthlyImportPanel';
+import ImportResultView, { ImportResult } from '../components/ImportResultView';
+import { isFilePickerAvailable, pickSpreadsheetFile } from '../utils/filePicker';
+import { fileToSheets, SheetCsv } from '../utils/spreadsheet';
+import { formatCurrency } from '../utils/formatters';
+import { Expense } from '../types';
+import {
+  detectFormat,
+  parseMonthlyTables,
+  parseExpenseRows,
+  buildMonthlyExpenses,
+  MonthlyTable,
+  MonthlyImportConfig,
+  Discard,
+  splitDuplicates,
+  tableSignature,
+  templateFromConfig,
+  initialMonthlyConfig,
+} from '../utils/importParser';
 import { shareText } from '../utils/shareText';
 
 export default function SettingsScreen() {
@@ -49,7 +68,7 @@ export default function SettingsScreen() {
   const formWidth = [contentWidth, bp !== 'phone' && { maxWidth: 640 }];
   const modalBoxStyle = bp === 'phone' ? undefined : { width: '100%' as const, maxWidth: 480, alignSelf: 'center' as const };
   const { isDark, toggleTheme } = useThemeStore();
-  const { budgetAlertsEnabled, vehicleRemindersEnabled, expenseReminderEnabled, toggleBudgetAlerts, toggleVehicleReminders, toggleExpenseReminder, currency, setCurrency } = useSettingsStore();
+  const { budgetAlertsEnabled, vehicleRemindersEnabled, expenseReminderEnabled, toggleBudgetAlerts, toggleVehicleReminders, toggleExpenseReminder, currency, setCurrency, importTemplates, saveImportTemplates, removeImportTemplate } = useSettingsStore();
   const [showCurrencyModal, setShowCurrencyModal] = useState(false);
 
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
@@ -137,6 +156,8 @@ export default function SettingsScreen() {
   }, []);
   const [importText, setImportText] = useState('');
   const [importPreview, setImportPreview] = useState<{ valid: number; invalid: number } | null>(null);
+  const [monthlyTables, setMonthlyTables] = useState<MonthlyTable[]>([]);
+  const [monthlyConfig, setMonthlyConfig] = useState<MonthlyImportConfig>({ day: 1, tables: [] });
 
   const handleExportCSV = async () => {
     if (expenses.length === 0) {
@@ -186,101 +207,112 @@ export default function SettingsScreen() {
     );
   };
 
-  // Detecta el separador dominante de la primera línea (coma o punto y coma)
-  const detectSeparator = (firstLine: string): ',' | ';' => {
-    const commas = (firstLine.match(/,/g) || []).length;
-    const semicolons = (firstLine.match(/;/g) || []).length;
-    return semicolons >= commas ? ';' : ',';
+  const pickerAvailable = useMemo(() => isFilePickerAvailable(), []);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [sheets, setSheets] = useState<SheetCsv[]>([]);
+  const [sheetIndex, setSheetIndex] = useState(0);
+  const [pasteOpen, setPasteOpen] = useState(!pickerAvailable);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
+
+  const resetImport = () => {
+    setImportText('');
+    setImportPreview(null);
+    setMonthlyTables([]);
+    setMonthlyConfig({ day: 1, tables: [] });
+    setFileName(null);
+    setSheets([]);
+    setSheetIndex(0);
+    setPasteOpen(!pickerAvailable);
+    setImportResult(null);
   };
 
-  const parseCSVLine = (line: string, sep: ',' | ';'): string[] => {
-    const result: string[] = [];
-    let current = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        inQuotes = !inQuotes;
-      } else if (ch === sep && !inQuotes) {
-        result.push(current.trim());
-        current = '';
-      } else {
-        current += ch;
-      }
-    }
-    result.push(current.trim());
-    return result;
-  };
-
-  // Normaliza fechas: acepta yyyy-MM-dd, dd/MM/yyyy, dd-MM-yyyy, MM/dd/yyyy
-  const normalizeDate = (raw: string): string | null => {
-    const s = raw.trim();
-    // yyyy-MM-dd (formato ISO — exportación propia)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    // dd/MM/yyyy o dd-MM-yyyy (Excel español)
-    const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-    if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
-    // (Habia una rama MM/dd/yyyy, pero era inalcanzable: la regex dd/MM de
-    // arriba ya captura cualquier "n/n/aaaa". Se interpreta siempre como dd/MM.)
-    return null;
-  };
-
-  const parseLine = (line: string, sep: ',' | ';') => {
-    const cols = parseCSVLine(line, sep);
-    const date = normalizeDate(cols[0] ?? '');
-    // Importe: acepta 1.250,50 (ES) y 1,250.50 (EN) y 45.50 y 45,50
-    const rawAmount = (cols[3] ?? '').replace(/\s/g, '');
-    const amount = parseFloat(
-      rawAmount.includes(',') && rawAmount.includes('.')
-        ? rawAmount.replace('.', '').replace(',', '.') // 1.250,50 → 1250.50
-        : rawAmount.replace(',', '.')                   // 45,50 → 45.50
-    );
-    return { date, description: cols[1]?.trim() || '', categoryId: cols[2]?.trim() || '', amount, isRecurring: cols[4]?.toLowerCase().trim() === 'si', cols };
+  const closeImport = () => {
+    setShowImportModal(false);
+    resetImport();
   };
 
   const handleImportPreview = (text: string) => {
     setImportText(text);
-    const lines = text.trim().split('\n').filter((l) => l.trim());
-    if (lines.length === 0) { setImportPreview(null); return; }
-    const sep = detectSeparator(lines[0]);
-    const dataLines = lines[0].toLowerCase().includes('fecha') || lines[0].toLowerCase().includes('date') ? lines.slice(1) : lines;
-    let valid = 0;
-    let invalid = 0;
-    for (const line of dataLines) {
-      const { date, categoryId, amount } = parseLine(line, sep);
-      if (date && categoryId && !isNaN(amount) && amount > 0) {
-        valid++;
-      } else {
-        invalid++;
-      }
+    if (!text.trim()) {
+      setImportPreview(null);
+      setMonthlyTables([]);
+      setMonthlyConfig({ day: 1, tables: [] });
+      return;
     }
-    setImportPreview({ valid, invalid });
+    if (detectFormat(text) === 'monthly') {
+      const tables = parseMonthlyTables(text);
+      setMonthlyTables(tables);
+      setMonthlyConfig(initialMonthlyConfig(tables, importTemplates, new Date().getFullYear()));
+      setImportPreview(null);
+      return;
+    }
+    setMonthlyTables([]);
+    const { valid, invalid } = parseExpenseRows(text);
+    setImportPreview({ valid: valid.length, invalid });
   };
 
-  const handleImportConfirm = () => {
-    const lines = importText.trim().split('\n').filter((l) => l.trim());
-    if (lines.length === 0) return;
-    const sep = detectSeparator(lines[0]);
-    const dataLines = lines[0].toLowerCase().includes('fecha') || lines[0].toLowerCase().includes('date') ? lines.slice(1) : lines;
-    const toImport: Omit<Parameters<typeof batchAddExpenses>[0][number], never>[] = [];
-    for (const line of dataLines) {
-      const { date, description, categoryId, amount, isRecurring } = parseLine(line, sep);
-      if (date && categoryId && !isNaN(amount) && amount > 0) {
-        toImport.push({
-          date,
-          description: description || categoryId,
-          categoryId,
-          amount,
-          recurrence: isRecurring ? 'mensual' : 'ninguna',
-          isRecurring,
-        });
+  const handlePickFile = async () => {
+    const file = await pickSpreadsheetFile();
+    if (!file) return;
+    try {
+      const found = fileToSheets(file.name, file.bytes);
+      if (found.length === 0) {
+        showToast('El archivo no tiene datos', 'error');
+        return;
       }
+      setFileName(file.name);
+      setSheets(found);
+      setSheetIndex(0);
+      setPasteOpen(false);
+      handleImportPreview(found[0].csv);
+    } catch {
+      showToast('No se pudo leer el archivo', 'error');
     }
-    if (toImport.length > 0) batchAddExpenses(toImport);
-    setShowImportModal(false);
-    setImportText('');
-    setImportPreview(null);
-    appAlert('Importación completada', `Se importaron ${toImport.length} gastos correctamente.`);
+  };
+
+  const handleSelectSheet = (i: number) => {
+    setSheetIndex(i);
+    handleImportPreview(sheets[i].csv);
+  };
+
+  const monthlyBuild = useMemo(
+    () => (monthlyTables.length > 0 ? buildMonthlyExpenses(monthlyTables, monthlyConfig) : null),
+    [monthlyTables, monthlyConfig]
+  );
+  const isMonthly = monthlyTables.length > 0;
+  const canImport = isMonthly ? !!monthlyBuild && monthlyBuild.expenses.length > 0 : !!importPreview && importPreview.valid > 0;
+  const rememberedFlags = useMemo(
+    () => monthlyTables.map((t) => !!importTemplates[tableSignature(t)]),
+    [monthlyTables, importTemplates]
+  );
+
+  const handleImportConfirm = () => {
+    let candidates: Omit<Expense, 'id'>[];
+    let discarded: Discard[];
+    let ignoredEmpty = 0;
+    if (isMonthly && monthlyBuild) {
+      candidates = monthlyBuild.expenses;
+      discarded = monthlyBuild.discarded;
+      ignoredEmpty = monthlyBuild.ignoredEmpty;
+    } else {
+      const parsed = parseExpenseRows(importText);
+      candidates = parsed.valid;
+      discarded = parsed.discarded;
+    }
+    const { unique, duplicates } = splitDuplicates(candidates, expenses);
+    if (unique.length > 0) batchAddExpenses(unique);
+    if (isMonthly && unique.length > 0) saveImportTemplates(templateFromConfig(monthlyTables, monthlyConfig));
+    const fmtDate = (d: string) => d.split('-').reverse().join('/');
+    const dupDiscards: Discard[] = duplicates.map((d) => ({
+      label: `${fmtDate(d.date)} · ${d.description} · ${formatCurrency(d.amount)}`,
+      reason: 'ya estaba en la app',
+    }));
+    setImportResult({
+      added: unique.length,
+      total: unique.reduce((sum, e) => sum + e.amount, 0),
+      discarded: [...discarded, ...dupDiscards],
+      ignoredEmpty,
+    });
   };
 
   return (
@@ -496,32 +528,71 @@ export default function SettingsScreen() {
           <View style={[styles.importSheet, modalBoxStyle]}>
             <View style={styles.importHeader}>
               <TouchableOpacity
-                onPress={() => { setShowImportModal(false); setImportText(''); setImportPreview(null); }}
+                onPress={closeImport}
                 accessibilityRole="button"
                 accessibilityLabel="Cerrar"
                 hitSlop={8}
               >
                 <Ionicons name="close" size={24} color={COLORS.textSecondary} />
               </TouchableOpacity>
-              <Text style={styles.importTitle}>Importar datos CSV</Text>
+              <Text style={styles.importTitle}>{importResult ? 'Resultado' : 'Importar datos'}</Text>
+              {importResult ? <View style={{ width: 24 }} /> : (
               <TouchableOpacity
                 onPress={handleImportConfirm}
-                disabled={!importPreview || importPreview.valid === 0}
+                disabled={!canImport}
+                accessibilityRole="button"
+                accessibilityLabel="Importar"
               >
                 <Text style={[
                   styles.importConfirmText,
-                  (!importPreview || importPreview.valid === 0) && { opacity: 0.3 },
+                  !canImport && { opacity: 0.3 },
                 ]}>
                   Importar
                 </Text>
               </TouchableOpacity>
+              )}
             </View>
 
             <ScrollView contentContainerStyle={{ padding: SPACING.md }}>
+              {importResult ? (
+                <ImportResultView result={importResult} onClose={closeImport} />
+              ) : (
+              <>
+              {pickerAvailable && (
+                <View style={{ marginBottom: SPACING.md, gap: SPACING.sm }}>
+                  <Button
+                    title="Subir archivo (Excel o CSV)"
+                    icon="cloud-upload-outline"
+                    onPress={handlePickFile}
+                  />
+                  {fileName && (
+                    <View style={styles.importFileRow}>
+                      <Ionicons name="document-text-outline" size={16} color={COLORS.textSecondary} />
+                      <Text style={styles.importFileName} numberOfLines={1}>{fileName}</Text>
+                    </View>
+                  )}
+                  {sheets.length > 1 && (
+                    <View style={styles.sheetRow}>
+                      {sheets.map((sh, i) => (
+                        <TouchableOpacity
+                          key={sh.sheetName + i}
+                          style={[styles.sheetChip, i === sheetIndex && styles.sheetChipActive]}
+                          onPress={() => handleSelectSheet(i)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: i === sheetIndex }}
+                          accessibilityLabel={`Hoja ${sh.sheetName}`}
+                        >
+                          <Text style={[styles.sheetChipText, i === sheetIndex && { color: COLORS.bg }]}>{sh.sheetName}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
               <Text style={styles.importLabel}>Formato esperado</Text>
               <View style={styles.importFormatBox}>
                 <Text style={styles.importFormatText}>
-                  {'Columnas: Fecha · Descripcion · Categoria · Importe · Recurrente\n\n'}
+                  {'Columnas: Fecha · Descripcion · Categoria (id o nombre) · Importe · Recurrente\n\n'}
                   <Text style={{ color: COLORS.primary }}>{'App (coma):\n'}</Text>
                   {'2024-03-15,Mercadona,supermercado,45.50,No\n\n'}
                   <Text style={{ color: COLORS.info }}>{'Excel español (punto y coma):\n'}</Text>
@@ -529,9 +600,27 @@ export default function SettingsScreen() {
                 </Text>
               </View>
               <Text style={styles.importHint}>
-                Se detecta automáticamente coma o punto y coma. Fechas admitidas: yyyy-MM-dd, dd/MM/yyyy, dd-MM-yyyy.
+                Se detecta automáticamente coma, punto y coma o tabulador. Fechas admitidas: yyyy-MM-dd, dd/MM/yyyy, dd-MM-yyyy. También se aceptan tablas por meses (una fila por mes y una columna por concepto) copiadas de Excel o Google Sheets.
               </Text>
 
+              {pickerAvailable && (
+                <TouchableOpacity
+                  style={{ marginTop: SPACING.md }}
+                  onPress={() => {
+                    if (!pasteOpen) {
+                      setFileName(null);
+                      setSheets([]);
+                    }
+                    setPasteOpen(!pasteOpen);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pegar el contenido en lugar de subir un archivo"
+                >
+                  <Text style={styles.importLink}>{pasteOpen ? 'Ocultar el cuadro de texto' : 'o pega el contenido'}</Text>
+                </TouchableOpacity>
+              )}
+              {pasteOpen && (
+              <>
               <Text style={[styles.importLabel, { marginTop: SPACING.md }]}>
                 Pega aquí el contenido CSV
               </Text>
@@ -547,8 +636,20 @@ export default function SettingsScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
               />
+              </>
+              )}
 
-              {importPreview && (
+              {isMonthly && (
+                <MonthlyImportPanel
+                  tables={monthlyTables}
+                  config={monthlyConfig}
+                  onChange={setMonthlyConfig}
+                  remembered={rememberedFlags}
+                  onForget={(ti) => removeImportTemplate(tableSignature(monthlyTables[ti]))}
+                />
+              )}
+
+              {!isMonthly && importPreview && (
                 <View style={styles.importPreviewBox}>
                   <View style={styles.importPreviewRow}>
                     <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
@@ -565,6 +666,8 @@ export default function SettingsScreen() {
                     </View>
                   )}
                 </View>
+              )}
+              </>
               )}
             </ScrollView>
           </View>
@@ -784,6 +887,19 @@ function makeStyles(C: ColorScheme) {
       borderBottomWidth: 1,
       borderBottomColor: C.border,
     },
+    importFileRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
+    importFileName: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.sm, ...font('regular') },
+    sheetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
+    sheetChip: {
+      borderWidth: 1,
+      borderColor: C.border,
+      borderRadius: BORDER_RADIUS.md,
+      paddingHorizontal: SPACING.sm,
+      paddingVertical: SPACING.xs,
+    },
+    sheetChipActive: { backgroundColor: C.textPrimary, borderColor: C.textPrimary },
+    sheetChipText: { color: C.textSecondary, fontSize: FONTS.sizes.xs, ...font('regular') },
+    importLink: { color: C.primary, fontSize: FONTS.sizes.sm, ...font('semibold') },
     importTitle: { color: C.textPrimary, fontSize: FONTS.sizes.lg, ...font('bold') },
     importConfirmText: { color: C.primary, ...font('bold'), fontSize: FONTS.sizes.md },
     importLabel: {
