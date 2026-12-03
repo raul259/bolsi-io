@@ -239,12 +239,14 @@ export default function BudgetScreen() {
           <ScrollView contentContainerStyle={{ padding: SPACING.md }}>
             <Text style={styles.fieldLabel}>Categoria</Text>
             {errors.category && <Text style={styles.errorText}>{errors.category}</Text>}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.md }}>
-              <View style={{ flexDirection: 'row', gap: SPACING.xs }}>
-                {!generalBudget && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs, marginBottom: SPACING.md }}>
+                {(
                   <TouchableOpacity
+                    disabled={!!generalBudget}
+                    accessibilityState={{ disabled: !!generalBudget }}
                     style={[
                       styles.catChip,
+                      !!generalBudget && { opacity: 0.4 },
                       selectedCategoryId === GENERAL_BUDGET_ID && {
                         backgroundColor: COLORS.textPrimary,
                         borderColor: COLORS.textPrimary,
@@ -286,8 +288,10 @@ export default function BudgetScreen() {
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
-            </ScrollView>
+            </View>
+            {generalBudget && (
+              <Text style={styles.helpText}>Ya tienes un presupuesto general este mes</Text>
+            )}
             {selectedCategoryId === GENERAL_BUDGET_ID && (
               <Text style={styles.helpText}>Cuenta todos tus gastos del mes</Text>
             )}
