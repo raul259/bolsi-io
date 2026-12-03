@@ -92,7 +92,7 @@ export default function App() {
       if (unmounted) return;
 
       if (useSettingsStore.getState().expenseReminderEnabled) {
-        scheduleExpenseReminder().catch(() => {});
+        scheduleExpenseReminder(useSettingsStore.getState().expenseReminderFrequency).catch(() => {});
       } else {
         cancelExpenseReminder().catch(() => {});
       }

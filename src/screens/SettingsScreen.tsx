@@ -10,6 +10,8 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  Linking,
+  AppState,
 } from 'react-native';
 import { appAlert } from '../components/AppAlert';
 import Button from '../components/Button';
@@ -17,6 +19,8 @@ import { logger, ErrorLog } from '../utils/logger';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   scheduleExpenseReminder,
+  getNotificationPermissionGranted,
+  sendTestNotification,
   cancelExpenseReminder,
   webNotificationStatus,
   requestWebNotificationPermission,
@@ -38,6 +42,7 @@ import { useBudgetStore } from '../store/budgetStore';
 import { useVehicleStore } from '../store/vehicleStore';
 import { useAccountStore } from '../store/accountStore';
 import { showToast } from '../components/AppToast';
+import { REMINDER_OPTIONS, reminderLabel, ExpenseReminderFrequency } from '../constants/reminders';
 import { CURRENCIES, currencySymbol } from '../constants/currencies';
 import MonthlyImportPanel from '../components/MonthlyImportPanel';
 import ImportResultView, { ImportResult } from '../components/ImportResultView';
@@ -68,8 +73,9 @@ export default function SettingsScreen() {
   const formWidth = [contentWidth, bp !== 'phone' && { maxWidth: 640 }];
   const modalBoxStyle = bp === 'phone' ? undefined : { width: '100%' as const, maxWidth: 480, alignSelf: 'center' as const };
   const { isDark, toggleTheme } = useThemeStore();
-  const { budgetAlertsEnabled, vehicleRemindersEnabled, expenseReminderEnabled, toggleBudgetAlerts, toggleVehicleReminders, toggleExpenseReminder, currency, setCurrency, importTemplates, saveImportTemplates, removeImportTemplate } = useSettingsStore();
+  const { budgetAlertsEnabled, vehicleRemindersEnabled, expenseReminderEnabled, toggleBudgetAlerts, toggleVehicleReminders, toggleExpenseReminder, expenseReminderFrequency, setExpenseReminderFrequency, currency, setCurrency, importTemplates, saveImportTemplates, removeImportTemplate } = useSettingsStore();
   const [showCurrencyModal, setShowCurrencyModal] = useState(false);
+  const [showFreqModal, setShowFreqModal] = useState(false);
 
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { householdCode } = useHouseholdStore();
@@ -78,6 +84,7 @@ export default function SettingsScreen() {
   const { vehicles, resetAll: resetVehicles } = useVehicleStore();
   const accountEntries = useAccountStore((s) => s.entries);
   const isWeb = Platform.OS === 'web';
+  const isAndroid = Platform.OS === 'android';
   const [webNotifStatus, setWebNotifStatus] = useState<WebNotificationStatus>('unsupported');
   useEffect(() => {
     if (isWeb) setWebNotifStatus(webNotificationStatus());
@@ -106,6 +113,30 @@ export default function SettingsScreen() {
 
   const WEB_ONLY_ANDROID = 'Solo en la app de Android';
 
+  // Permiso de notificaciones del sistema (solo nativo); se recomprueba al volver a la app
+  const [notifGranted, setNotifGranted] = useState(true);
+  useEffect(() => {
+    if (isWeb) return;
+    const check = () => getNotificationPermissionGranted().then(setNotifGranted);
+    check();
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') check(); });
+    return () => sub.remove();
+  }, [isWeb]);
+
+  const handleTestNotification = async () => {
+    try {
+      const res = await sendTestNotification();
+      if (isWeb) setWebNotifStatus(webNotificationStatus());
+      if (res === 'denied') {
+        showToast('El navegador tiene bloqueadas las notificaciones de esta web. Actívalas en el candado de la barra de direcciones.', 'info');
+      } else {
+        showToast(isWeb ? 'Espera 5 segundos' : 'Cierra la app y espera 5 segundos', 'info');
+      }
+    } catch {
+      showToast('No se pudo programar la notificación', 'error');
+    }
+  };
+
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showLogsModal, setShowLogsModal] = useState(false);
@@ -120,7 +151,7 @@ export default function SettingsScreen() {
   const handleToggleExpenseReminder = useCallback(async (val: boolean) => {
     toggleExpenseReminder();
     if (val) {
-      await scheduleExpenseReminder().catch(() => {});
+      await scheduleExpenseReminder(expenseReminderFrequency).catch(() => {});
     } else {
       await cancelExpenseReminder().catch(() => {});
     }
@@ -432,11 +463,11 @@ export default function SettingsScreen() {
               thumbColor={!isWeb && vehicleRemindersEnabled ? COLORS.primary : COLORS.textMuted}
             />
           </View>
-          <View style={[styles.settingsItem, { borderBottomWidth: 0 }, isWeb && styles.settingsItemOff]}>
+          <View style={[styles.settingsItem, isWeb && styles.settingsItemOff]}>
             <Ionicons name="time-outline" size={20} color={COLORS.textSecondary} />
             <View style={{ flex: 1 }}>
               <Text style={styles.settingsLabel}>Recordatorio de gastos</Text>
-              <Text style={styles.settingsSubLabel}>{isWeb ? WEB_ONLY_ANDROID : 'Avisa solo si llevas 1h sin anotar un gasto'}</Text>
+              <Text style={styles.settingsSubLabel}>{isWeb ? WEB_ONLY_ANDROID : reminderLabel(expenseReminderFrequency)}</Text>
             </View>
             <Switch
               disabled={isWeb}
@@ -446,7 +477,57 @@ export default function SettingsScreen() {
               thumbColor={!isWeb && expenseReminderEnabled ? COLORS.primary : COLORS.textMuted}
             />
           </View>
+          {!isWeb && expenseReminderEnabled && (
+            <TouchableOpacity
+              style={styles.settingsItem}
+              onPress={() => setShowFreqModal(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Cambiar la frecuencia del recordatorio de gastos"
+            >
+              <Ionicons name="repeat-outline" size={20} color={COLORS.textSecondary} />
+              <Text style={styles.settingsLabel}>Frecuencia</Text>
+              <View style={{ flex: 1 }} />
+              <Text style={[styles.settingsBadge, { flexShrink: 1, textAlign: 'right' }]} numberOfLines={1}>
+                {reminderLabel(expenseReminderFrequency).split(' (')[0]}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          )}
+          {(isAndroid || isWeb) && (
+            <TouchableOpacity
+              style={[styles.settingsItem, { borderBottomWidth: 0 }]}
+              onPress={handleTestNotification}
+              accessibilityRole="button"
+              accessibilityLabel="Probar notificación"
+            >
+              <Ionicons name="paper-plane-outline" size={20} color={COLORS.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingsLabel}>Probar notificación</Text>
+                <Text style={styles.settingsSubLabel}>{isWeb ? 'Llega a los 5 segundos' : 'Llega a los 5 segundos, con la app cerrada'}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          )}
         </View>
+        {isWeb && (
+          <Text style={styles.notifWebNote}>
+            En la web los avisos solo llegan con la página abierta. Para recibirlos con todo cerrado, usa la app de Android.
+          </Text>
+        )}
+        {!isWeb && !notifGranted && (
+          <View style={styles.notifWarn}>
+            <Ionicons name="warning-outline" size={16} color={COLORS.warning} />
+            <Text style={styles.notifWarnText}>Las notificaciones están desactivadas en el sistema</Text>
+            <TouchableOpacity
+              onPress={() => Linking.openSettings().catch(() => {})}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir ajustes del sistema"
+              hitSlop={8}
+            >
+              <Text style={styles.notifWarnLink}>Abrir ajustes</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Hogar compartido */}
         <Text style={styles.sectionTitle}>Sincronización</Text>
@@ -778,6 +859,37 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </Modal>
 
+      {/* Modal Frecuencia del recordatorio de gastos */}
+      <Modal visible={showFreqModal} transparent animationType="fade" onRequestClose={() => setShowFreqModal(false)}>
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowFreqModal(false)}>
+          <TouchableOpacity activeOpacity={1} style={styles.currencyBox}>
+            <Text style={styles.currencyTitle}>Recordatorio de gastos</Text>
+            <Text style={styles.currencyNote}>Solo avisa de día, nunca de noche.</Text>
+            {REMINDER_OPTIONS.map((o) => {
+              const selected = o.value === expenseReminderFrequency;
+              return (
+                <TouchableOpacity
+                  key={o.value}
+                  style={styles.currencyRow}
+                  onPress={() => {
+                    setExpenseReminderFrequency(o.value as ExpenseReminderFrequency);
+                    setShowFreqModal(false);
+                    if (expenseReminderEnabled) scheduleExpenseReminder(o.value).catch(() => {});
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={[styles.currencyName, { flex: 1 }]}>{o.label}</Text>
+                  <View style={styles.currencyCheck}>
+                    {selected && <Ionicons name="checkmark" size={18} color={COLORS.primary} />}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
       {/* Modal Acerca de */}
       <Modal visible={showAboutModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
@@ -866,6 +978,10 @@ function makeStyles(C: ColorScheme) {
     },
     settingsItemOff: { opacity: 0.5 },
     settingsLabel: { color: C.textPrimary, fontSize: FONTS.sizes.md, ...font('regular') },
+    notifWebNote: { color: C.textMuted, fontSize: FONTS.sizes.xs, lineHeight: 16, marginTop: -SPACING.sm, marginBottom: SPACING.md, ...font('regular') },
+    notifWarn: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: SPACING.xs, marginTop: -SPACING.sm, marginBottom: SPACING.md },
+    notifWarnText: { flex: 1, color: C.textSecondary, fontSize: FONTS.sizes.xs, ...font('regular') },
+    notifWarnLink: { color: C.primary, fontSize: FONTS.sizes.xs, ...font('bold'), textDecorationLine: 'underline' },
     settingsSubLabel: { color: C.textMuted, fontSize: FONTS.sizes.xs, marginTop: 1, ...font('regular') },
     settingsBadge: { color: C.textMuted, fontSize: FONTS.sizes.sm, marginRight: 4, ...font('regular') },
     dangerItem: {

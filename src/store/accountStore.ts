@@ -8,7 +8,6 @@ import uuid from 'react-native-uuid';
 import { syncDelete, syncSet } from '../sync/householdSync';
 import { missingRecurringCopies } from '../utils/recurring';
 import { useSettingsStore } from './settingsStore';
-import { scheduleExpenseReminder } from '../utils/notifications';
 
 interface AccountState {
   entries: AccountEntry[];
@@ -42,10 +41,6 @@ export const useAccountStore = create<AccountState>()(
         const newEntry: AccountEntry = { ...entry, id: uuid.v4() as string };
         set((state) => ({ entries: [...state.entries, newEntry] }));
         syncSet('accountEntries', newEntry);
-        // Ya ha anotado un gasto: reiniciar el aviso de "no te olvides" desde ahora
-        if (newEntry.type === 'gasto' && useSettingsStore.getState().expenseReminderEnabled) {
-          scheduleExpenseReminder().catch(() => {});
-        }
       },
 
       batchAddEntries: (entriesInput) => {

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CurrencyCode } from '../constants/currencies';
+import type { ExpenseReminderFrequency } from '../constants/reminders';
 import type { ImportTemplate } from '../utils/importParser';
 
 interface SettingsState {
@@ -13,6 +14,8 @@ interface SettingsState {
   budgetAlertsEnabled: boolean;
   vehicleRemindersEnabled: boolean;
   expenseReminderEnabled: boolean;
+  expenseReminderFrequency: ExpenseReminderFrequency;
+  setExpenseReminderFrequency: (f: ExpenseReminderFrequency) => void;
   toggleBudgetAlerts: () => void;
   toggleVehicleReminders: () => void;
   toggleExpenseReminder: () => void;
@@ -35,6 +38,8 @@ export const useSettingsStore = create<SettingsState>()(
       budgetAlertsEnabled: true,
       vehicleRemindersEnabled: true,
       expenseReminderEnabled: true,
+      expenseReminderFrequency: 'cada4h',
+      setExpenseReminderFrequency: (f) => set({ expenseReminderFrequency: f }),
       toggleBudgetAlerts: () =>
         set((s) => ({ budgetAlertsEnabled: !s.budgetAlertsEnabled })),
       toggleVehicleReminders: () =>

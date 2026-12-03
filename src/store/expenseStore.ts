@@ -7,7 +7,7 @@ import { getCategoryById, GENERAL_BUDGET_ID } from '../constants/categories';
 import { syncDelete, syncSet } from '../sync/householdSync';
 import { missingRecurringCopies } from '../utils/recurring';
 import { useSettingsStore } from './settingsStore';
-import { sendBudgetAlert, scheduleExpenseReminder } from '../utils/notifications';
+import { sendBudgetAlert } from '../utils/notifications';
 
 interface ExpenseState {
   expenses: Expense[];
@@ -79,10 +79,6 @@ export const useExpenseStore = create<ExpenseState>()(
         syncSet('expenses', newExpense);
         // Comprobar presupuesto tras añadir el gasto
         checkBudgetAlert(newExpense);
-        // Ya ha anotado un gasto: reiniciar el aviso de "no te olvides" desde ahora
-        if (useSettingsStore.getState().expenseReminderEnabled) {
-          scheduleExpenseReminder().catch(() => {});
-        }
       },
 
       batchAddExpenses: (expensesInput) => {

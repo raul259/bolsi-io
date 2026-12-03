@@ -3,53 +3,156 @@ import { Platform } from 'react-native';
 import { formatCurrency } from './formatters';
 import { logger } from './logger';
 import { showToast } from '../components/AppToast';
+import { ExpenseReminderFrequency, REMINDER_HOURS } from '../constants/reminders';
 
 const EXPENSE_REMINDER_ID = 'expense-reminder';
-const DEFAULT_CHANNEL_ID = 'default';
+// Canal nuevo: Android no deja cambiar la importancia de un canal ya creado
+const CHANNEL_ID = 'bolsi-alerts';
+const OLD_CHANNEL_ID = 'default';
+
+let channelPromise: Promise<void> | null = null;
+
+/** Crea el canal de alta importancia (una vez) y borra el antiguo. Solo Android. */
+export function ensureAndroidChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return Promise.resolve();
+  if (!channelPromise) {
+    channelPromise = (async () => {
+      try {
+        await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+          name: 'Recordatorios y alertas',
+          importance: Notifications.AndroidImportance.MAX,
+          sound: 'default',
+          vibrationPattern: [0, 250, 250, 250],
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        });
+        try {
+          await Notifications.deleteNotificationChannelAsync(OLD_CHANNEL_ID);
+        } catch {
+          // el canal viejo puede no existir
+        }
+      } catch (e: any) {
+        channelPromise = null; // reintentar en la siguiente llamada
+        logger.warn(`[Notif] setNotificationChannelAsync: ${e?.message ?? e}`, 'notifications');
+      }
+    })();
+  }
+  return channelPromise;
+}
 
 export async function requestNotificationPermissions(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
-  if (Platform.OS === 'android') {
-    // Sin un canal explicito, Android puede asignar uno con importancia baja
-    // que no muestra alertas visibles/con sonido aunque el permiso este concedido.
-    await Notifications.setNotificationChannelAsync(DEFAULT_CHANNEL_ID, {
-      name: 'Recordatorios y alertas',
-      importance: Notifications.AndroidImportance.HIGH,
-      sound: 'default',
-    }).catch((e) => logger.warn(`[Notif] setNotificationChannelAsync: ${e?.message ?? e}`, 'notifications'));
-  }
+  await ensureAndroidChannel();
   const { status: existing } = await Notifications.getPermissionsAsync();
   if (existing === 'granted') return true;
   const { status } = await Notifications.requestPermissionsAsync();
   return status === 'granted';
 }
 
-export async function scheduleExpenseReminder(): Promise<void> {
-  if (Platform.OS === 'web') return;
-  await Notifications.cancelScheduledNotificationAsync(EXPENSE_REMINDER_ID).catch(() => {});
+/** Estado actual del permiso del sistema (sin pedirlo). */
+export async function getNotificationPermissionGranted(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
   try {
-    await Notifications.scheduleNotificationAsync({
-      identifier: EXPENSE_REMINDER_ID,
-      content: {
-        title: '📝 ¿Has anotado tus gastos?',
-        body: 'No te olvides de anotar si has realizado algún gasto',
-        sound: true,
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        seconds: 60 * 60,
-        repeats: true,
-        channelId: DEFAULT_CHANNEL_ID,
-      },
-    });
+    const { status } = await Notifications.getPermissionsAsync();
+    return status === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+function reminderBody(hour: number): string {
+  if (hour === 0) return 'Antes de dormir: ¿te falta anotar algún gasto de hoy?';
+  if (hour < 12) return '¿Algún gasto esta mañana?';
+  if (hour < 16) return '¿Has pagado la comida o algo en el súper?';
+  if (hour < 20) return '¿Algún gasto esta tarde?';
+  return 'Repasa el día: ¿te falta anotar algo?';
+}
+
+async function cancelAllExpenseReminders(): Promise<void> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    scheduled
+      .filter((n) => n.identifier.startsWith(EXPENSE_REMINDER_ID))
+      .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {}))
+  );
+}
+
+/**
+ * Un recordatorio DAILY por cada hora de la frecuencia elegida (ids
+ * expense-reminder-HH). Idempotente: si lo programado ya coincide exactamente
+ * no hace nada; si no (otra frecuencia o el id antiguo de 1 hora), lo sustituye.
+ */
+export async function scheduleExpenseReminder(frequency: ExpenseReminderFrequency): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    await ensureAndroidChannel();
+    const hours = REMINDER_HOURS[frequency] ?? REMINDER_HOURS.cada4h;
+    const expected = new Map(hours.map((h) => [`${EXPENSE_REMINDER_ID}-${pad2(h)}`, h]));
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    const current = scheduled.filter((n) => n.identifier.startsWith(EXPENSE_REMINDER_ID));
+    const same =
+      current.length === expected.size &&
+      current.every((n) => {
+        const h = expected.get(n.identifier);
+        const t: any = n.trigger;
+        return h !== undefined && t?.type === 'daily' && t.hour === h && t.minute === 0;
+      });
+    if (same) return;
+    await cancelAllExpenseReminders();
+    for (const [identifier, hour] of expected) {
+      await Notifications.scheduleNotificationAsync({
+        identifier,
+        content: { title: '📝 ¿Has anotado tus gastos?', body: reminderBody(hour), sound: true },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour,
+          minute: 0,
+          channelId: CHANNEL_ID,
+        },
+      });
+    }
   } catch (e: any) {
     logger.error('[Notif] scheduleExpenseReminder failed', e instanceof Error ? e : new Error(String(e)), 'notifications');
   }
 }
 
+export type TestNotificationResult = 'ok' | 'denied';
+
+/**
+ * Notificacion de prueba a los 5 segundos. En nativo sale con la app cerrada;
+ * en web solo con la pagina abierta (Notification del navegador).
+ */
+export async function sendTestNotification(): Promise<TestNotificationResult> {
+  if (Platform.OS === 'web') {
+    let status = webNotificationStatus();
+    if (status === 'default') status = await requestWebNotificationPermission();
+    if (status !== 'granted') return 'denied';
+    setTimeout(() => {
+      try {
+        new Notification('Bolsi.io', { body: 'Las notificaciones funcionan ✅', icon: '/apple-touch-icon.png' });
+      } catch {
+        showToast('Las notificaciones funcionan ✅', 'info');
+      }
+    }, 5000);
+    return 'ok';
+  }
+  await ensureAndroidChannel();
+  await Notifications.scheduleNotificationAsync({
+    content: { title: 'Las notificaciones funcionan ✅', body: 'Bolsi.io', sound: true },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds: 5,
+      repeats: false,
+      channelId: CHANNEL_ID,
+    },
+  });
+  return 'ok';
+}
+
 export async function cancelExpenseReminder(): Promise<void> {
   if (Platform.OS === 'web') return;
-  await Notifications.cancelScheduledNotificationAsync(EXPENSE_REMINDER_ID).catch(() => {});
+  await cancelAllExpenseReminders().catch(() => {});
 }
 
 export type WebNotificationStatus = 'granted' | 'denied' | 'default' | 'unsupported';
@@ -108,7 +211,7 @@ export async function sendBudgetAlert(
       // Inmediata, pero en el canal de importancia alta: con `trigger: null`
       // Android la enviaria a un canal por defecto que puede no mostrarla
       // como aviso emergente.
-      trigger: { channelId: DEFAULT_CHANNEL_ID },
+      trigger: { channelId: CHANNEL_ID },
     });
   } catch (e: any) {
     logger.error('[Notif] sendBudgetAlert failed', e instanceof Error ? e : new Error(String(e)), 'notifications');
@@ -173,6 +276,7 @@ async function doSyncVehicleReminders(vehicles: VehicleDates[], enabled: boolean
   lastVehicleSignature = signature;
 
   try {
+    await ensureAndroidChannel();
     await cancelVehicleReminders();
     if (!enabled) return;
 
@@ -198,7 +302,7 @@ async function doSyncVehicleReminders(vehicles: VehicleDates[], enabled: boolean
             trigger: {
               type: Notifications.SchedulableTriggerInputTypes.DATE,
               date,
-              channelId: DEFAULT_CHANNEL_ID,
+              channelId: CHANNEL_ID,
             },
           });
         }
